@@ -6,8 +6,7 @@ bearing of the radio signal at two receivers.
 
 ## Run it
 
-**In your browser (nothing to install):** https://GITHUB-USERNAME.github.io/spoof-detector-sim/
-*(Replace this with the real link once GitHub Pages is on; see "Publishing" below.)*
+**In your browser (nothing to install):** https://isaacv15.github.io/spoof-detector-sim/
 
 **On your own computer:** download or clone the repo, then
 - **macOS:** double-click `start.command`. If macOS blocks a downloaded ZIP, right-click it and choose **Open**.
