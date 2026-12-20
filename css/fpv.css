@@ -1,0 +1,84 @@
+/* Pilot view overlay: two stick pads (input display + touch sticks) and an FPV-style OSD.
+   Everything sits inside the pilot view's .cv container, above the 3D canvas.
+   Sizes follow the pilot view (container query units), not the window, since the view
+   can be half the screen or full width depending on the layout. */
+.cv.fpv{container-type:size;--pad:128px;--dot:18px;--edge:12px;--osd:rgba(231,236,239,.92);--osd-shadow:0 1px 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.55)}
+@supports (width:1cqmin){
+  .cv.fpv{--pad:clamp(76px,27cqmin,148px);--dot:clamp(14px,3.6cqmin,20px);--edge:clamp(8px,2cqmin,14px)}
+}
+
+/* ---------- stick pads ---------- */
+.stick{position:absolute;bottom:var(--edge);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:3;user-select:none;-webkit-user-select:none}
+.stick.l{left:var(--edge)}
+.stick.r{right:var(--edge)}
+.pad{position:relative;width:var(--pad);height:var(--pad);border:1px solid rgba(154,168,176,.45);border-radius:10px;
+  background:
+    linear-gradient(rgba(154,168,176,.28),rgba(154,168,176,.28)) center/1px 100% no-repeat,
+    linear-gradient(rgba(154,168,176,.28),rgba(154,168,176,.28)) center/100% 1px no-repeat,
+    rgba(15,20,23,.48);
+  backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+.pad.held{cursor:grabbing;border-color:var(--est);background-color:rgba(15,20,23,.62)}
+/* travel = half the pad minus the dot radius, so the dot stays inside the square at full deflection */
+.pad .dot{--travel:calc((var(--pad) - var(--dot)) / 2 - 2px);position:absolute;left:50%;top:50%;width:var(--dot);height:var(--dot);
+  border-radius:50%;background:var(--tag);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 10px rgba(255,107,87,.45);pointer-events:none;opacity:.6;transition:opacity .12s;
+  transform:translate(-50%,-50%) translate(calc(var(--sx,0) * var(--travel)),calc(var(--sy,0) * var(--travel) * -1));will-change:transform}
+.pad.held .dot{opacity:1;background:var(--est);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 12px rgba(92,200,218,.55)}
+/* acro: the throttle axis doesn't centre, so mark its zero at the bottom edge */
+.pad[data-mode=acro]#padL::after{content:"";position:absolute;left:18%;right:18%;bottom:6px;height:2px;border-radius:1px;background:rgba(255,107,87,.5)}
+.stick .lbl{font:500 10.5px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;color:var(--osd);text-shadow:var(--osd-shadow);white-space:nowrap}
+
+/* ---------- OSD (never takes input) ----------
+   Betaflight-style layout, kept clear of the two pads in the bottom corners:
+     top centre  heading          top right   flight timer
+     right edge  altitude         centre      crosshair (+ message under it)
+     above left pad  throttle     above right pad  speed
+     bottom centre   mode badge + armed / crashed flag */
+.hud{--above:calc(var(--edge) + var(--pad) + 22px);position:absolute;inset:0;z-index:2;pointer-events:none;
+  font:500 12px "IBM Plex Mono",ui-monospace,monospace;color:var(--osd);text-shadow:var(--osd-shadow);font-variant-numeric:tabular-nums}
+.hud .k{color:rgba(231,236,239,.62);font-size:10.5px;letter-spacing:.08em;margin-right:5px}
+.hud .u{color:rgba(231,236,239,.62);font-size:10.5px;margin-left:3px}
+.hud b{font-weight:500;font-size:14px}
+
+.hud-hdg{position:absolute;top:var(--edge);left:50%;transform:translateX(-50%)}
+.hud-time{position:absolute;top:var(--edge);right:var(--edge)}
+.hud-alt{position:absolute;right:var(--edge);top:50%;transform:translateY(-50%);text-align:right}
+
+/* throttle: label + horizontal bar the width of the pad, just above the left pad */
+.hud-thr{position:absolute;left:var(--edge);bottom:var(--above);width:var(--pad)}
+.hud-thr .rail{height:5px;margin-top:3px;border-radius:3px;background:rgba(15,20,23,.5);border:1px solid rgba(231,236,239,.35);overflow:hidden}
+.hud-thr .rail i{display:block;height:100%;width:0;background:var(--tag)}
+.hud-spd{position:absolute;right:var(--edge);bottom:var(--above);width:var(--pad);text-align:right}
+
+.hud-bc{position:absolute;left:50%;bottom:var(--edge);transform:translateX(-50%);display:flex;gap:6px;align-items:center}
+.hud-badge,.hud-state{padding:1px 8px;border-radius:999px;font-size:11px;letter-spacing:.08em;border:1px solid rgba(231,236,239,.5);background:rgba(15,20,23,.5);text-shadow:none;white-space:nowrap}
+.hud-badge{color:var(--est);border-color:var(--est)}
+.hud-badge.acro{color:var(--tag);border-color:var(--tag)}
+.hud-state{color:var(--mute)}
+.hud-state.armed{color:#0f1417;background:var(--est);border-color:var(--est)}
+.hud-state.crashed{color:#fff;background:var(--alarm);border-color:var(--alarm)}
+
+/* centre crosshair: gap in the middle so it doesn't hide what you're flying at */
+.hud-cross{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%);
+  background:
+    linear-gradient(var(--osd),var(--osd)) left center/11px 2px no-repeat,
+    linear-gradient(var(--osd),var(--osd)) right center/11px 2px no-repeat,
+    linear-gradient(var(--osd),var(--osd)) center top/2px 11px no-repeat,
+    linear-gradient(var(--osd),var(--osd)) center bottom/2px 11px no-repeat;
+  filter:drop-shadow(0 0 1.5px rgba(0,0,0,.9))}
+.hud-cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:var(--osd)}
+
+/* centre message (e.g. CRASHED · press R), shown only when it has text */
+.hud-msg{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-size:13px;letter-spacing:.06em;white-space:nowrap}
+.hud-msg:empty{display:none}
+.hud-msg.alarm{color:var(--alarm)}
+
+/* short views: altitude moves under the timer so it can't meet the speed readout */
+@container (max-height:360px){
+  .hud-alt{top:calc(var(--edge) + 20px);transform:none}
+}
+@container (max-width:420px){
+  .hud{font-size:11px}
+  .hud b{font-size:12.5px}
+  .stick .lbl{font-size:9.5px}
+}

@@ -17,3 +17,12 @@ Every bug or issue noticed, with its status. Fixed entries stay in the log with 
 | TF-11 | 2026-12-20 | Fixed | Pushed commits carried a co-author trailer and index.html had a tool-specific meta tag. | History rewritten (filter-branch, force push); meta tag removed. |
 | TF-12 | 2026-12-20 | Open | Race preset at ~860 px window height: D7 row needs scrolling inside the race panel. | — |
 | TF-13 | 2026-12-20 | Open (expected) | 3D FPV flight: calibration/benchmark still use the 2-D autopilot, and detectors use horizontal position only. Thresholds may not match 3D/acro flying (e.g. D1 physics bound at higher FPV speeds). | — |
+| TF-14 | 2026-12-20 | Open | Window ~813 px tall at 1440 wide: race panel scrolls ~20 px in the Pilot preset (console already at its 2:1 limit). | — (user can drag the divider) |
+| TF-15 | 2026-12-20 | Open | Console auto-size recomputes on window/dock resize, not when race panel text changes. | — |
+| TF-16 | 2026-12-20 | Open | Study and Analysis presets show the console wide and short (~2.2–2.6:1) with large side bars (pre-existing). | — |
+| TF-17 | 2026-12-20 | Open | Narrow screens: panels grow to content (up to 80% of screen height) instead of a fixed 260 px. | — |
+| TF-18 | 2026-12-20 | Fixed | Beginner mode: releasing W after a climb overshot ~2.2 m before holding altitude. | quad.js: hold height latched at z + 0.5·vz/kvz (half the stopping distance). |
+| TF-19 | 2026-12-20 | Fixed | Keyboard acro too twitchy: a held arrow reached the full 800°/s; hover throttle hard to find. | sticks.js: `keyAcroScale` 0.7 for keyboard roll/pitch; `thrRate` 1.2 → 0.8 /s. |
+| TF-20 | 2026-12-20 | Open | The drone flies through pillars and gates (no obstacle collision; `OBSTACLES` is exported by view3d.js). | — |
+| TF-21 | 2026-12-20 | Open | 3-D frame rate only checked in software rendering (SwiftShader); not measured on real hardware. | — |
+| TF-22 | 2026-12-20 | Open | Headless Chrome runs requestAnimationFrame only a few times under virtual time, so automated page tests must drive frames with a timer. Test-harness issue, not a sim bug. | Test pages in dev/ override requestAnimationFrame. |

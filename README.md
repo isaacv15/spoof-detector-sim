@@ -52,12 +52,25 @@ pilot view, console, race, then the controls.
 
 | Key | Action |
 |---|---|
-| W A S D / arrows | Fly |
+Mode 2 sticks: WASD is the left stick, the arrow keys are the right stick. Keys can be combined
+(e.g. W + A = more throttle while yawing left). The two squares in the pilot view show the stick positions;
+on a touch screen they are draggable sticks.
+
+| Key | Action |
+|---|---|
+| W / S | Throttle up / down (Beginner: climb / descend; FPV: throttle stays where you leave it) |
+| A / D | Yaw left / right |
+| ↑ / ↓ | Pitch forward / back |
+| ← / → | Roll left / right |
+| M | Switch flight mode: Beginner (DJI-style, self-levelling, altitude hold) or FPV (acro / rate mode) |
+| C | Switch camera: chase or on-board FPV |
+| Enter | Respawn (also automatic 2 s after a crash) |
 | Space | Start or stop the spoof |
 | 1 – 4 | Jump A, Jump B, Drift, GPS glitch |
 | R | Reset the track and counters |
 
-A gamepad, or an RC radio in USB joystick mode, also works. Pick the stick axes in the controls panel.
+A gamepad, or an RC radio in USB joystick mode, also works (axes 0,1 = left stick, 2,3 = right; change the
+mapping in the controls panel).
 
 ## How the code is laid out
 
@@ -69,7 +82,8 @@ js/
   rng.js         seeded random numbers so runs repeat exactly
 
   ── simulation side (may read truth) ──────────────────────────────
-  flight.js      drone dynamics, keyboard/gamepad input, honest autopilot
+  quad.js        3-D quadcopter: rigid body, acro (rate) and beginner (DJI-style) controllers
+  flight.js      2-D point-mass drone + honest autopilot (used for calibration/benchmark flights)
   attacks.js     spoof models: Jump A, Jump B, Drift, and an honest GPS glitch
   broadcast.js   truth + attack offset -> frame {t, pos, vel, bearings}
   traj.js        autopilot trajectories and the recorder for your own flying
@@ -81,7 +95,9 @@ js/
   ── evaluation ────────────────────────────────────────────────────
   calibrate.js   sets every threshold to the same false-alarm rate
   benchmark.js   Monte Carlo replay: random attack times, fresh noise
-  render.js      canvas drawing for the two views
+  render.js      2-D canvas drawing (detection console; pilot-view fallback without WebGL)
+  view3d.js      3-D pilot view (three.js, vendored in js/vendor/): chase and FPV cameras
+  sticks.js      Mode 2 stick input: keyboard, touch pads, gamepad
   layout.js      workspace: side docks, movable panels (incl. the console), dividers, presets (UI only)
   main.js        game loop, live scoring, UI wiring
 ```

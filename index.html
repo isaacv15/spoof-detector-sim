@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/fpv.css">
 </head>
 <body>
 
@@ -21,7 +22,7 @@
     <button class="tab" data-tab="notes">How it works</button>
   </nav>
   <div class="spacer"></div>
-  <p class="hint"><kbd>WASD</kbd> fly · <kbd>Space</kbd> spoof · <kbd>1</kbd>–<kbd>4</kbd> model · <kbd>R</kbd> reset</p>
+  <p class="hint"><kbd>WASD</kbd> throttle/yaw · <kbd>↑↓←→</kbd> pitch/roll · <kbd>M</kbd> mode · <kbd>C</kbd> camera · <kbd>Space</kbd> spoof · <kbd>R</kbd> reset</p>
   <label class="layout-ctl">Layout
     <select id="preset"></select>
   </label>
@@ -35,9 +36,27 @@
 
     <div class="views" id="views">
       <section class="view">
-        <div class="vh"><b>Pilot view</b><span class="chip" id="pstat">Broadcast honest</span></div>
-        <div class="cv"><canvas id="pilot" aria-label="Pilot view: the true drone position and its broadcast tag"></canvas></div>
-        <div class="legend">The truth, which only the simulator knows · <span class="sw tag"></span>where the drone's own broadcast says it is</div>
+        <div class="vh"><b>Pilot view</b>
+          <span class="vr">
+            <span class="seg2" role="group" aria-label="Flight mode"><button class="fm" data-m="beginner" title="DJI-style: self-levelling, altitude hold (M)">Beginner</button><button class="fm" data-m="acro" title="FPV rate mode, manual throttle (M)">FPV</button></span>
+            <span class="seg2" role="group" aria-label="Camera"><button class="cm" data-c="chase" title="Third-person camera (C)">Chase</button><button class="cm" data-c="fpv" title="On-board FPV camera (C)">FPV cam</button></span>
+            <span class="chip" id="pstat">Broadcast honest</span>
+          </span></div>
+        <div class="cv fpv"><canvas id="pilot" aria-label="Pilot view: 3D flight with the drone's broadcast tag"></canvas>
+          <div class="hud" id="hud">
+            <div class="hud-hdg"><span class="k">HDG</span><b id="hudHdg">000</b><span class="u">°</span></div>
+            <div class="hud-time"><b id="hudTime">00:00</b></div>
+            <div class="hud-alt"><span class="k">ALT</span><b id="hudAlt">0.0</b><span class="u">m</span></div>
+            <div class="hud-thr"><span class="k">THR</span><b id="hudThr">0</b><span class="u">%</span><div class="rail"><i id="hudThrBar"></i></div></div>
+            <div class="hud-spd"><span class="k">SPD</span><b id="hudSpd">0</b><span class="u">km/h</span></div>
+            <div class="hud-bc"><span class="hud-badge" id="hudMode">BEGINNER</span><span class="hud-state" id="hudState">DISARMED</span></div>
+            <div class="hud-cross"></div>
+            <div class="hud-msg" id="hudMsg"></div>
+          </div>
+          <div class="stick l"><div class="pad" id="padL"><i class="dot"></i></div><span class="lbl">THR / YAW</span></div>
+          <div class="stick r"><div class="pad" id="padR"><i class="dot"></i></div><span class="lbl">PITCH / ROLL</span></div>
+        </div>
+        <div class="legend">The truth, which only the simulator knows · <span class="sw tag"></span>where the drone's own broadcast says it is · <kbd>Enter</kbd> respawn</div>
       </section>
       <!-- Detection console: a movable panel. layout.js docks it (Pilot preset) or keeps it here beside the pilot view. -->
       <section class="panel view cpanel" data-panel="console">
@@ -90,7 +109,7 @@
       <p class="desc" id="calinfo"></p>
       <button id="calMine">Recalibrate on my flying</button>
       <label class="sel"><span>Gamepad sticks</span>
-        <select id="axes"><option value="2,3">Axes 2, 3</option><option value="0,1">Axes 0, 1</option><option value="3,4">Axes 3, 4</option></select></label>
+        <select id="axes"><option value="0,1,2,3">Standard</option><option value="0,1,3,4">Axes 0,1 / 3,4</option><option value="2,3,0,1">Swapped</option></select></label>
     </div>
   </section>
 </main>

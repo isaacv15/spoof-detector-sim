@@ -42,3 +42,29 @@ All changes since the project started, newest last. Pushed commits are listed wi
 - Removed a tool-specific `<meta>` tag from index.html.
 - Added CHANGELOG.md (this file) and TOFIX.md (bug log).
 - `dev/` (scratch test pages) added to .gitignore.
+
+## 4. Pilot-first default layout (2026-12-20)
+- Committed `3745905` (local): the detection console became a movable panel; new default "Pilot" preset
+  (large pilot view left; race over console in a 32% right column); draggable divider between docked panels;
+  layout storage key bumped to `sdb.layout.v2` (valid v1 custom preset carried over); `?layout=pilot`;
+  narrow screens (< 900 px) stack pilot, console, race, controls. Race table padding tightened.
+
+## 5. 3-D FPV flight (2026-12-20)
+- New `js/quad.js`: 3-D quadcopter (rotation-matrix attitude, motor and rate lags, drag, ground contact,
+  crash detection, walls, 120 m ceiling) with two controllers:
+  - FPV / acro: Betaflight "Actual" rate curve (roll/pitch 150/800°/s, expo 0.55; yaw 120/500°/s), air mode,
+    thrust-to-weight 4.5, manual throttle.
+  - Beginner (DJI-style): stick → velocity (12 m/s) → tilt (≤ 35°) → rates; altitude hold, climb +5 / −3 m/s,
+    auto-brake, soft landing.
+- New `js/view3d.js`: three.js pilot view (three r187 vendored in `js/vendor/`, MIT licence included) with
+  chase and on-board FPV cameras (25° uptilt in FPV mode), ground grid, boundary posts, pillars, gates, trees,
+  receiver masts, and the broadcast tag shown in 3-D.
+- New `js/sticks.js` + `css/fpv.css`: Mode 2 input. WASD = left stick (throttle/yaw), arrows = right stick
+  (pitch/roll), combinable; smooth key ramps; acro throttle holds where left; two on-screen stick squares with
+  dots that show the inputs and work as touch sticks; gamepad axes 0–3 with radial dead zone.
+- FPV-style HUD over the pilot view: heading, flight timer, altitude, throttle, speed, mode, armed/crashed.
+- main.js: pilot view drives the Quad + View3D (2-D fallback if WebGL is unavailable); M = mode, C = camera,
+  Enter = respawn (auto after 2 s on crash). Packets, attacks and detectors still use horizontal position only.
+- Tuning from end-to-end tests: altitude-hold latch uses half the stopping distance (less overshoot);
+  keyboard acro throttle 0.8 /s; keyboard roll/pitch scaled to 70% in acro.
+- README controls and file map updated; CLAUDE.md firewall list now includes quad.js and view3d.js.

@@ -1,7 +1,9 @@
 // Wires everything together: game loop, packets, live scoring, controls, calibration, benchmark.
 import { CFG, DETECTORS, DEFAULTS } from './config.js';
 import { makeRng } from './rng.js';
-import { Drone, Input } from './flight.js';
+import { Quad } from './quad.js';
+import { Sticks } from './sticks.js';
+import { View3D } from './view3d.js';
 import { ATTACKS, makeAttack } from './attacks.js';
 import { makeFrame } from './broadcast.js';
 import { DetectorBank } from './detectors.js';
@@ -18,7 +20,7 @@ const rec = new Recorder();
 let autoTraj = null, honestCol = null, calSrc = 'autopilot flights', h = null;
 
 const S = {
-  drone: new Drone(), t: 0, nextPkt: 0, seq: 0, bank: null,
+  drone: new Quad(), mode: 'beginner', cam: 'chase', crashT: null, flightT: 0, hudAcc: 0, t: 0, nextPkt: 0, seq: 0, bank: null,
   atk: null, tOn: 0, first: {}, prevAl: {}, fa: {}, honestT: 0, lastRace: null,
   reports: [], est: [], trail: [], lastFrame: null, stats: null, trailAcc: 0, src: 'Keyboard'
 };
@@ -188,23 +190,76 @@ function updateChips() {
 }
 
 // ---------- game loop ----------
-const input = new Input(e => {
-  if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { toggleSpoof(); return true; }
-  const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-  if (n >= 0) { pickAttack(['jumpA', 'jumpB', 'drift', 'glitch'][n]); return true; }
-  if (e.code === 'KeyR') { resetTrack(true); log('Track reset'); return true; }
-  return false;
+// Flight modes: 'beginner' (DJI-style, self-levelling, altitude hold) and 'acro' (FPV rate mode).
+// Each mode has a default camera; C switches camera, M switches mode, Enter respawns.
+const SPAWN = [CFG.world.w / 2, CFG.world.h / 2, 0];
+const MODE_CAM = { beginner: 'chase', acro: 'fpv' };
+
+function setMode(m) {
+  S.mode = m;
+  sticks.setMode(m);
+  setCam(MODE_CAM[m]);
+  document.querySelectorAll('.fm').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m ? 'true' : 'false'));
+  const badge = $('hudMode');
+  badge.textContent = m === 'acro' ? 'FPV' : 'BEGINNER';
+  badge.classList.toggle('acro', m === 'acro');
+}
+function setCam(c) {
+  S.cam = c;
+  document.querySelectorAll('.cm').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c ? 'true' : 'false'));
+}
+function respawn() {
+  S.drone.reset(...SPAWN);
+  sticks.reset();
+  S.crashT = null; S.flightT = 0; S.trail = [];
+}
+
+const sticks = new Sticks({
+  leftPad: $('padL'), rightPad: $('padR'),
+  onKey: e => {
+    if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { toggleSpoof(); return true; }
+    const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+    if (n >= 0) { pickAttack(['jumpA', 'jumpB', 'drift', 'glitch'][n]); return true; }
+    if (e.code === 'KeyR') { resetTrack(true); log('Track reset'); return true; }
+    if (e.code === 'KeyM') { setMode(S.mode === 'acro' ? 'beginner' : 'acro'); return true; }
+    if (e.code === 'KeyC') { setCam(S.cam === 'fpv' ? 'chase' : 'fpv'); return true; }
+    if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') { respawn(); return true; }
+    return false;
+  }
 });
-const pv = new View($('pilot')), cv = new View($('console'));
+// 3D pilot view; if WebGL is unavailable, fall back to the 2-D top-down pilot view.
+let pv = null, pv2d = null;
+try { pv = new View3D($('pilot')); } catch (err) { pv2d = new View($('pilot')); }
+const cv = new View($('console'));
 let last = performance.now(), acc = 0;
+
+// HUD (pilot-side display, ~10 Hz)
+function updateHud(st) {
+  const hdg = ((90 - st.yaw * 180 / Math.PI) % 360 + 360) % 360;      // compass: 0 = north, clockwise
+  $('hudHdg').textContent = String(Math.round(hdg) % 360).padStart(3, '0');
+  const t = Math.floor(S.flightT);
+  $('hudTime').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  $('hudAlt').textContent = st.p[2].toFixed(1);
+  $('hudSpd').textContent = Math.round(st.speed * 3.6);
+  $('hudThr').textContent = Math.round(st.throttle * 100);
+  $('hudThrBar').style.width = (st.throttle * 100).toFixed(0) + '%';
+  const state = st.crashed ? 'crashed' : (!st.onGround || st.throttle > 0.05) ? 'armed' : '';
+  const se = $('hudState');
+  se.textContent = state === 'crashed' ? 'CRASHED' : state === 'armed' ? 'ARMED' : 'DISARMED';
+  se.className = 'hud-state' + (state ? ' ' + state : '');
+  const msg = $('hudMsg');
+  msg.textContent = st.crashed ? 'CRASHED · respawning (Enter)' : '';
+  msg.className = 'hud-msg' + (st.crashed ? ' alarm' : '');
+}
 
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; acc += dt;
-  const { cmd, src } = input.read();
-  S.src = src;
+  const cmd = sticks.read(dt);
+  sticks.show();
+  S.src = cmd.src;
   while (acc >= CFG.physDt) {
-    S.drone.step(cmd, CFG.physDt);
+    S.drone.step(cmd, S.mode, CFG.physDt);
     S.t += CFG.physDt; acc -= CFG.physDt;
     if (S.t >= S.nextPkt) {
       S.nextPkt += 1 / opts.rate;
@@ -214,11 +269,21 @@ function loop(now) {
   }
   const st = S.drone.state();
   const speed = Math.hypot(st.v[0], st.v[1]);
-  if (speed > 0.3 || cmd[0] || cmd[1]) rec.push(st, dt);
+  if (!st.onGround && !st.crashed) S.flightT += dt;
+  if (speed > 0.3 && !st.crashed) rec.push(st, dt);      // recorder keeps horizontal motion only
+  if (st.crashed) {                                        // auto-respawn 2 s after a crash
+    if (S.crashT === null) { S.crashT = now; log('Crashed. Respawning.', 'fa'); }
+    else if (now - S.crashT > 2000) respawn();
+  }
   S.trailAcc += dt;
   if (S.trailAcc > 0.05) { S.trailAcc = 0; S.trail.push(st.p); if (S.trail.length > 300) S.trail.shift(); }
 
-  drawPilot(pv, { p: st.p, yaw: S.drone.yaw, trail: S.trail, tag: S.lastFrame && S.lastFrame.pos, speed, src: S.src });
+  // Tag = where the broadcast says the drone is (horizontal); drawn at the drone's height.
+  const tag = S.lastFrame ? [S.lastFrame.pos[0], S.lastFrame.pos[1], st.p[2]] : null;
+  if (pv) pv.render({ R: st.R, p: st.p, v: st.v, camera: S.cam, tag, receivers: CFG.receivers, mode: S.mode });
+  else drawPilot(pv2d, { p: st.p, yaw: st.yaw, trail: S.trail, tag: S.lastFrame && S.lastFrame.pos, speed, src: S.src });
+  S.hudAcc += dt;
+  if (S.hudAcc > 0.1) { S.hudAcc = 0; updateHud(st); }
   drawConsole(cv, {
     frame: S.lastFrame, reports: S.reports, est: S.est,
     kf: S.bank.kf.ready ? { pos: S.bank.kf.pos(), sig: S.bank.kf.sigPos() } : null,
@@ -248,7 +313,9 @@ $('rate').value = String(opts.rate);
 $('rate').addEventListener('change', e => { opts.rate = +e.target.value; calibrate(calSrc.startsWith('your') ? 'mine' : 'auto'); log(`Packet rate ${opts.rate} Hz: thresholds recalibrated`); });
 $('faPerTenMin').value = String(opts.faPerTenMin);
 $('faPerTenMin').addEventListener('change', e => { opts.faPerTenMin = +e.target.value; applyThresholds(); log(`False-alarm target: ${fmtFA()}`); });
-$('axes').addEventListener('change', e => { input.axes = e.target.value; });
+$('axes').addEventListener('change', e => { sticks.gamepadAxes = e.target.value.split(',').map(Number); });
+document.querySelectorAll('.fm').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+document.querySelectorAll('.cm').forEach(b => b.addEventListener('click', () => setCam(b.dataset.c)));
 $('smart').checked = opts.smart;
 $('smart').addEventListener('change', e => { opts.smart = e.target.checked; });
 
@@ -314,5 +381,6 @@ initLayout($);
 buildBoard();
 pickAttack(opts.attack);
 calibrate('auto');
-log('Calibrated. Fly with WASD or arrows.');
+setMode('beginner');
+log('Calibrated. W climbs, arrows move, M switches to FPV mode.');
 requestAnimationFrame(loop);
