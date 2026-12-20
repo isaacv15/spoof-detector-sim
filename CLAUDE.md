@@ -1,0 +1,32 @@
+# Project context for Claude Code
+
+## What this is
+A portfolio project (planned LinkedIn post + GitHub Pages demo): an interactive drone spoofing sim.
+A person flies a drone; mid-flight they make the drone falsify its OWN DroneID broadcast (scenario a)
+with Jump A / Jump B / Drift spoofs; seven detectors on a simulated RF detection platform race to catch it.
+It ties the owner's C-UAS internship experience (described only at résumé level) to AE353
+(Kalman filter, observability, LQR) coursework.
+
+## Hard rules
+- **Truth firewall.** Only the simulation side (`flight.js`, `attacks.js`, `broadcast.js`, `traj.js`) may read
+  the true position. `detectors.js` and `kalman.js` receive frames `{t, seq, pos, vel, bearings}` only.
+  Truth is used solely for the pilot view, generating RF bearings (signal leaves the real drone), and scoring.
+- **Fair comparison.** All detector thresholds are calibrated to the same false-alarm rate (`calibrate.js`)
+  before detection speed is compared. Fused detectors are calibrated as one unit.
+- **No proprietary material.** Spoof models are written from first principles with generic parameters.
+  Do not add anything from a former employer's code, data, tuned constants, or platform names.
+- Every number shown comes from simulation; don't present it as real-world performance.
+
+## Run and check
+- Browser: serve the folder (Live Server, `python -m http.server 8080`, or `npm start`); ES modules need a server.
+- Headless check of calibration + benchmark (no browser): `node tools/headless-bench.mjs`
+  Expected pattern: Jump A/B caught by most detectors within ~0.5 s; Drift (smart attacker) caught
+  only by D6 RF bearing and D7 fused (~10–12 s at defaults).
+
+## Owner preferences
+- Explain the why of each step and how the code is structured before details; math worked step by step
+  (Given → each step with why → answer), consistent notation, diagrams where possible.
+
+## v2 ideas
+Delay vs false-alarm curves per detector; EKF fusing bearings into the state; IMM filter for hard maneuvers;
+decoy-emitter scenario (b); Python port for offline plots.

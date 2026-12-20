@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spoof detection bench</title>
+<meta name="claude:search" content="An interactive drone spoofing simulator laid out as a one-screen workspace: pilot view and detection console side by side, a control strip along the bottom, and dockable side panels (detector race, Monte Carlo benchmark, event log, notes) arranged by layout presets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ============ top bar: title, panel tabs, layout presets ============ -->
+<header class="topbar">
+  <div class="brand">Spoof detection bench</div>
+  <nav class="tabs" aria-label="Panels">
+    <button class="tab" data-tab="race">Detector race</button>
+    <button class="tab" data-tab="bench">Benchmark</button>
+    <button class="tab" data-tab="log">Event log</button>
+    <button class="tab" data-tab="notes">How it works</button>
+  </nav>
+  <div class="spacer"></div>
+  <p class="hint"><kbd>WASD</kbd> fly · <kbd>Space</kbd> spoof · <kbd>1</kbd>–<kbd>4</kbd> model · <kbd>R</kbd> reset</p>
+  <label class="layout-ctl">Layout
+    <select id="preset"></select>
+  </label>
+  <button id="saveLayout" title="Save the current arrangement as your own preset">Save layout</button>
+</header>
+
+<main id="app">
+  <!-- ============ stage: left dock | views | right dock (top ~80%) ============ -->
+  <div id="stage">
+    <aside class="dock left" id="dockL" aria-label="Left dock"><div class="grip" data-side="left" title="Drag to resize"></div></aside>
+
+    <div class="views" id="views">
+      <section class="view">
+        <div class="vh"><b>Pilot view</b><span class="chip" id="pstat">Broadcast honest</span></div>
+        <div class="cv"><canvas id="pilot" aria-label="Pilot view: the true drone position and its broadcast tag"></canvas></div>
+        <div class="legend">The truth, which only the simulator knows · <span class="sw tag"></span>where the drone's own broadcast says it is</div>
+      </section>
+      <section class="view">
+        <div class="vh"><b>Detection console</b><span class="vr"><label class="ck mini"><input type="checkbox" id="reveal"> Reveal truth</label><span class="chip" id="cstat">Waiting for packets</span></span></div>
+        <div class="cv"><canvas id="console" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
+        <div class="legend"><span class="sw tag"></span>Received tags <span class="sw est"></span>Kalman estimate, 3σ <span class="sw ray"></span>Signal bearings</div>
+      </section>
+    </div>
+
+    <aside class="dock right" id="dockR" aria-label="Right dock"><div class="grip" data-side="right" title="Drag to resize"></div></aside>
+  </div>
+
+  <!-- ============ control strip (bottom ~20%, full width) ============ -->
+  <section class="controls" aria-label="Controls">
+    <div class="grp">
+      <h3>Spoof model</h3>
+      <div class="seg" role="group" aria-label="Spoof model">
+        <button class="atk" data-a="jumpA" id="a-jumpA">Jump A</button>
+        <button class="atk" data-a="jumpB" id="a-jumpB">Jump B</button>
+        <button class="atk" data-a="drift" id="a-drift">Drift</button>
+        <button class="atk" data-a="glitch" id="a-glitch" title="GPS glitch: an honest error, not a spoof">Glitch</button>
+      </div>
+      <label class="ck"><input type="checkbox" id="smart"> Smart attacker: spoof velocity too</label>
+      <p class="desc" id="atkdesc"></p>
+    </div>
+
+    <div class="grp run">
+      <button id="spoof" class="go">Start spoof</button>
+      <button id="reset">Reset track</button>
+    </div>
+
+    <div class="grp">
+      <h3>Attack</h3>
+      <label class="knob"><span>Drift speed <output id="o-driftSpeed"></output></span><input type="range" id="driftSpeed" min="0.3" max="5" step="0.1"></label>
+      <label class="knob"><span>Jump A radius <output id="o-jumpR"></output></span><input type="range" id="jumpR" min="20" max="200" step="5"></label>
+      <label class="knob"><span>Jump B step <output id="o-jumpStep"></output></span><input type="range" id="jumpStep" min="3" max="30" step="1"></label>
+    </div>
+
+    <div class="grp">
+      <h3>Sensor</h3>
+      <label class="knob"><span>RF bearing noise <output id="o-bearingSigDeg"></output></span><input type="range" id="bearingSigDeg" min="0.5" max="5" step="0.5"></label>
+      <label class="sel"><span>Packet rate</span>
+        <select id="rate"><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="5">5 Hz</option></select></label>
+      <label class="sel"><span>False-alarm target</span>
+        <select id="faPerTenMin"><option value="5">1 per 2 min</option><option value="1">1 per 10 min</option><option value="0.1667">1 per hour</option></select></label>
+    </div>
+
+    <div class="grp">
+      <h3>Calibration &amp; display</h3>
+      <p class="desc" id="calinfo"></p>
+      <button id="calMine">Recalibrate on my flying</button>
+      <label class="sel"><span>Gamepad sticks</span>
+        <select id="axes"><option value="2,3">Axes 2, 3</option><option value="0,1">Axes 0, 1</option><option value="3,4">Axes 3, 4</option></select></label>
+    </div>
+  </section>
+</main>
+
+<!-- ============ panels: layout.js moves these into a dock when opened ============ -->
+<div id="parking" hidden>
+  <section class="panel" data-panel="race">
+    <header class="ph"><b>Detector race</b></header>
+    <div class="pb">
+      <p class="sub" id="boardnote"></p>
+      <table id="board">
+        <thead><tr><th>Detector</th><th>Status</th><th>Stat ÷ threshold</th><th>Delay</th><th title="False alarms">FA</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="bench">
+    <header class="ph"><b>Benchmark</b></header>
+    <div class="pb">
+      <p class="sub">One live flight is one sample. This replays a true flight with random attack times and fresh noise, using the same calibrated thresholds as the live race.</p>
+      <div class="brow">
+        <label class="sel"><span>Flight</span>
+          <select id="bsrc"><option value="auto">Autopilot (20 min)</option><option value="mine">My recorded flying</option></select></label>
+        <label class="knob"><span>Trials per attack <output id="o-trials">60</output></span><input type="range" id="trials" min="20" max="300" step="10" value="60"></label>
+        <button id="runBench" class="go">Run benchmark</button>
+      </div>
+      <div class="prog" aria-hidden="true"><i id="prog"></i></div>
+      <p class="sub" id="bnote"></p>
+      <div id="bfig" class="figs"></div>
+      <div class="scroll" id="bres"></div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="log">
+    <header class="ph"><b>Event log</b></header>
+    <div class="pb">
+      <ol id="log"><li class="sub">Fly around for a few seconds, then press Start spoof.</li></ol>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="notes">
+    <header class="ph"><b>How it works</b></header>
+    <div class="pb notes">
+      <h3>What each side knows</h3>
+      <p>The simulator knows the true position <code>p</code>. It uses it for exactly three things: drawing the pilot view, generating the RF bearings (the radio wave physically leaves the real drone), and scoring. The detectors receive only frames: <code>{t, pos, vel, bearings}</code>. The detection modules never import the simulation modules.</p>
+      <h3>Kalman innovation (D3–D5)</h3>
+      <p>Predict <code>x̂⁻ = A x̂</code>, then compare the new packet with the prediction: <code>ν = y − C x̂⁻</code>, <code>S = C P⁻ Cᵀ + R</code>. If the broadcast is honest, <code>ε = νᵀ S⁻¹ ν</code> is χ² with 2 degrees of freedom. Jumps break that and ε spikes. A steady drift fits the motion model, so ε stays small.</p>
+      <h3>CUSUM (D5)</h3>
+      <p><code>g = max(0, g + ε − 2 − k)</code>. Honest ε averages 2, so g hovers near zero. A small persistent error keeps adding, and g climbs until it crosses the threshold.</p>
+      <h3>RF bearing (D6)</h3>
+      <p>Each receiver measures <code>θ = atan2(p_y − r_y, p_x − r_x) + noise</code> from the real emitter. The detector compares it with the bearing implied by the tracked broadcast position. Drift drags the track away while θ keeps pointing at the real drone, so the residual grows. This is the extra measurement that makes the spoof offset observable.</p>
+      <h3>Fair comparison</h3>
+      <p>Every threshold is set so each detector fires at the same false-alarm rate on honest, aggressive flying. Only then is speed compared.</p>
+      <h3>Limits</h3>
+      <p>A spoofer who knows the thresholds can drift slowly enough to stay under every content-based test. Only physical measurements of the signal close that gap. Real GPS glitches also trip the detectors, as the glitch mode shows.</p>
+      <p class="sub">Simulation only. Spoof models are generic and written from first principles. Flight model: point-mass multirotor, top speed about 18 m/s. All numbers come from simulation.</p>
+    </div>
+  </section>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

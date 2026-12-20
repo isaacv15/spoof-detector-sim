@@ -1,0 +1,121 @@
+# Spoof detection bench
+
+Fly a drone, make its DroneID broadcast lie about its position, and watch seven detectors race to catch it.
+The detection side only sees what an RF detection platform would: decoded broadcast packets plus the
+bearing of the radio signal at two receivers.
+
+## Run it
+
+**In your browser (nothing to install):** https://GITHUB-USERNAME.github.io/spoof-detector-sim/
+*(Replace this with the real link once GitHub Pages is on; see "Publishing" below.)*
+
+**On your own computer:** download or clone the repo, then
+- **macOS:** double-click `start.command`. If macOS blocks a downloaded ZIP, right-click it and choose **Open**.
+- **Windows:** double-click `start.bat`.
+
+Both start a small local web server and open the sim in your browser. They need Python 3 or Node.js.
+Close the terminal window to stop the server.
+
+**From a terminal:** `python3 -m http.server 8080` in this folder, then open http://localhost:8080
+(or `npm start`). In VS Code, the Live Server extension also works: right-click `index.html`,
+then **Open with Live Server**.
+
+Double-clicking `index.html` does **not** work. The page uses JavaScript modules, and browsers refuse to
+load those from a plain file, so it has to be served.
+
+Open a layout directly with `?layout=flight|race|analysis|study|learn`, e.g. `…/index.html?layout=analysis`.
+
+### Publishing (GitHub Pages)
+
+Everything runs in the browser, so GitHub Pages can host it for free with no server:
+1. Push this repo to GitHub.
+2. **Settings → Pages → Build and deployment → Source: Deploy from a branch**, branch `main`, folder `/ (root)`.
+3. After a minute the site is live at `https://<username>.github.io/<repo>/`. Put that link at the top of this README.
+
+On a free GitHub account, Pages only works for **public** repos. If the repo is private, people with
+access can still run it on their own computer with the launchers above.
+
+## Screen layout
+
+The page fits on one screen. The pilot view and detection console are on top, and the controls run
+along the bottom. The **Detector race**, **Benchmark**, **Event log** and **How it works** tabs in the top
+bar open panels in a dock beside the views. Move a panel between the docks with ⇤/⇥, close it with ✕,
+and drag a dock's edge to resize it. The **Layout** menu has presets (Flight, Race, Analysis, Study, Learn).
+**Save layout** stores your own, and the last arrangement is remembered between visits.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| W A S D / arrows | Fly |
+| Space | Start or stop the spoof |
+| 1 – 4 | Jump A, Jump B, Drift, GPS glitch |
+| R | Reset the track and counters |
+
+A gamepad, or an RC radio in USB joystick mode, also works. Pick the stick axes in the controls panel.
+
+## How the code is laid out
+
+The most important rule is the **truth firewall**: only the simulation side reads the true position.
+
+```
+js/
+  config.js      every constant (noise levels, flight model, receiver sites, detector list)
+  rng.js         seeded random numbers so runs repeat exactly
+
+  ── simulation side (may read truth) ──────────────────────────────
+  flight.js      drone dynamics, keyboard/gamepad input, honest autopilot
+  attacks.js     spoof models: Jump A, Jump B, Drift, and an honest GPS glitch
+  broadcast.js   truth + attack offset -> frame {t, pos, vel, bearings}
+  traj.js        autopilot trajectories and the recorder for your own flying
+
+  ── detection side (frames only, never truth) ─────────────────────
+  kalman.js      constant-velocity Kalman filter (AE353 HW5 structure)
+  detectors.js   D1–D7, each turns the frame stream into one test statistic
+
+  ── evaluation ────────────────────────────────────────────────────
+  calibrate.js   sets every threshold to the same false-alarm rate
+  benchmark.js   Monte Carlo replay: random attack times, fresh noise
+  render.js      canvas drawing for the two views
+  layout.js      workspace: side docks, panels, layout presets (UI only)
+  main.js        game loop, live scoring, UI wiring
+```
+
+## The math in one page
+
+**Flight model** (per axis): `a ← a + (a_cmd − a)·dt/τ`, `v̇ = a − c·v`, `ṗ = v`. Top speed is `a_max / c ≈ 18 m/s`.
+
+**Spoof**: the packet reports `y = p_true + b + noise`. The attack only controls `b`.
+A smart attacker also reports `v_true + ḃ` so the packet stays consistent with itself.
+
+**Kalman filter** (per axis, state `[p, v]`):
+- Predict: `x̂⁻ = A x̂`, `P⁻ = A P Aᵀ + Q`, with `Q = σa²[[dt⁴/4, dt³/2], [dt³/2, dt²]]`
+- Innovation: `ν = y − C x̂⁻`, `S = C P⁻ Cᵀ + R`
+- Correct: `K = P⁻ Cᵀ S⁻¹`, `x̂ = x̂⁻ + Kν`, `P = (I − KC) P⁻`
+
+**Detectors**
+
+| ID | Statistic | Why it works / fails |
+|---|---|---|
+| D1 | `‖Δp‖ / Δt` | Big jumps imply impossible speed. Blind to drift. |
+| D2 | `‖Δp/Δt − v̄_reported‖` | Catches spoofs that forget to fake velocity. |
+| D3 | `ε = νᵀS⁻¹ν` (χ², 2 dof) | Instant, but noisy. |
+| D4 | `Σ ε` over 5 packets | Steadier, slower. |
+| D5 | CUSUM `g = max(0, g + ε − 2 − k)` | Builds up evidence for small persistent errors. |
+| D6 | CUSUM on bearing residuals | The bearing comes from the real emitter, so it exposes drift. |
+| D7 | `max(D5/h5, D6/h6)` | Fusion, calibrated as one detector. |
+
+**Fair comparison**: every threshold is calibrated on honest, aggressive flying so all detectors share one
+false-alarm rate (default 1 per 10 minutes). Only then is detection delay compared.
+
+**Observability**: with the broadcast alone, `y = p + b`. Since `p` and `b` only appear as a sum, a smooth
+`b` can't be separated from real motion (rank-deficient observability matrix). The bearing measures `p`
+without `b`, which makes `b` observable. That's why D6 is the only detector that reliably catches drift.
+
+## Ideas for v2
+
+- Detection delay vs false-alarm curves (sweep α) for each detector
+- EKF that fuses the bearings into the state instead of only checking them
+- IMM filter (cruise + maneuver models) to cut false alarms during hard flying
+- Separate decoy emitter scenario (scenario b)
+- Python port of `detectors.js` for offline analysis and plots
