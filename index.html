@@ -29,7 +29,7 @@
 </header>
 
 <main id="app">
-  <!-- ============ stage: left dock | views | right dock (top ~80%) ============ -->
+  <!-- ============ stage: left dock | views | right dock (top ~80%); the Pilot preset docks race over console on the right ============ -->
   <div id="stage">
     <aside class="dock left" id="dockL" aria-label="Left dock"><div class="grip" data-side="left" title="Drag to resize"></div></aside>
 
@@ -39,8 +39,9 @@
         <div class="cv"><canvas id="pilot" aria-label="Pilot view: the true drone position and its broadcast tag"></canvas></div>
         <div class="legend">The truth, which only the simulator knows · <span class="sw tag"></span>where the drone's own broadcast says it is</div>
       </section>
-      <section class="view">
-        <div class="vh"><b>Detection console</b><span class="vr"><label class="ck mini"><input type="checkbox" id="reveal"> Reveal truth</label><span class="chip" id="cstat">Waiting for packets</span></span></div>
+      <!-- Detection console: a movable panel. layout.js docks it (Pilot preset) or keeps it here beside the pilot view. -->
+      <section class="panel view cpanel" data-panel="console">
+        <header class="ph"><b>Detection console</b><span class="vr"><label class="ck mini"><input type="checkbox" id="reveal"> Reveal truth</label><span class="chip" id="cstat">Waiting for packets</span></span></header>
         <div class="cv"><canvas id="console" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
         <div class="legend"><span class="sw tag"></span>Received tags <span class="sw est"></span>Kalman estimate, 3σ <span class="sw ray"></span>Signal bearings</div>
       </section>

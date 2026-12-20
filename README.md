@@ -22,7 +22,7 @@ then **Open with Live Server**.
 Double-clicking `index.html` does **not** work. The page uses JavaScript modules, and browsers refuse to
 load those from a plain file, so it has to be served.
 
-Open a layout directly with `?layout=flight|race|analysis|study|learn`, e.g. `…/index.html?layout=analysis`.
+Open a layout directly with `?layout=pilot|flight|race|analysis|study|learn`, e.g. `…/index.html?layout=analysis`.
 
 ### Publishing (GitHub Pages)
 
@@ -36,11 +36,17 @@ access can still run it on their own computer with the launchers above.
 
 ## Screen layout
 
-The page fits on one screen. The pilot view and detection console are on top, and the controls run
-along the bottom. The **Detector race**, **Benchmark**, **Event log** and **How it works** tabs in the top
-bar open panels in a dock beside the views. Move a panel between the docks with ⇤/⇥, close it with ✕,
-and drag a dock's edge to resize it. The **Layout** menu has presets (Flight, Race, Analysis, Study, Learn).
-**Save layout** stores your own, and the last arrangement is remembered between visits.
+The page fits on one screen. By default (the **Pilot** layout) the pilot view fills the left side, the
+right column holds the **Detector race** on top and the **Detection console** below it, and the controls
+run along the bottom. Drag the divider between the race and the console to change the split; until you
+do, the console is sized to the map's 8:5 shape so it isn't letterboxed. Drag a dock's edge to resize it.
+
+The **Detector race**, **Benchmark**, **Event log** and **How it works** tabs in the top bar open panels in a
+dock beside the views. Move a panel between the docks with ⇤/⇥ and close it with ✕. The console is a panel
+too: ↩ puts it back beside the pilot view, and ⇥ docks it again. The **Layout** menu has presets (Pilot,
+Flight, Race, Analysis, Study, Learn). **Save layout** stores your own, and the last arrangement, dock
+widths and splits are remembered between visits. On narrow screens (under 900 px) everything stacks:
+pilot view, console, race, then the controls.
 
 ## Controls
 
@@ -76,7 +82,7 @@ js/
   calibrate.js   sets every threshold to the same false-alarm rate
   benchmark.js   Monte Carlo replay: random attack times, fresh noise
   render.js      canvas drawing for the two views
-  layout.js      workspace: side docks, panels, layout presets (UI only)
+  layout.js      workspace: side docks, movable panels (incl. the console), dividers, presets (UI only)
   main.js        game loop, live scoring, UI wiring
 ```
 
