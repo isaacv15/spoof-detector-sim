@@ -23,7 +23,7 @@
 .pad .dot{--travel:calc((var(--pad) - var(--dot)) / 2 - 2px);position:absolute;left:50%;top:50%;width:var(--dot);height:var(--dot);
   border-radius:50%;background:var(--data-tag);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 10px rgba(255,107,87,.45);pointer-events:none;opacity:.6;transition:opacity .12s;
   transform:translate(-50%,-50%) translate(calc(var(--sx,0) * var(--travel)),calc(var(--sy,0) * var(--travel) * -1));will-change:transform}
-.pad.held .dot{opacity:1;background:var(--data-est);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 12px rgba(92,200,218,.55)}
+.pad.held .dot{opacity:1;background:var(--data-est);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 12px rgba(46,230,214,.55)}
 /* acro: the throttle axis doesn't centre, so mark its zero at the bottom edge */
 .pad[data-mode=acro]#padL::after{content:"";position:absolute;left:18%;right:18%;bottom:6px;height:2px;border-radius:1px;background:var(--data-tag);box-shadow:0 0 0 1px rgba(15,20,23,.6)}
 .stick .lbl{font:500 10.5px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;color:var(--osd);text-shadow:var(--osd-shadow);white-space:nowrap}

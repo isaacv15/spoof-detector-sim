@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/fpv.css">
 </head>
-<body data-layout="mission" data-rp="race" data-drawer="" data-state="fly" data-quality="high">
+<body data-layout="mission" data-rp="race" data-drawer="" data-theme="ocean" data-state="fly" data-quality="high">
 
 <header class="topbar">
   <div class="brand"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.5"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Spoof detection bench</span></div>
@@ -24,6 +24,7 @@
     <button class="pick" role="menuitemradio" data-pick="mission" aria-checked="true">Mission control</button>
     <button class="pick" role="menuitemradio" data-pick="cinematic" aria-checked="false">Cinematic</button>
     <button class="pick" role="menuitemradio" data-pick="split" aria-checked="false">Split telemetry</button>
+    <button id="themeBtn" type="button" role="menuitem" title="Cycle colour theme: ocean, neon, amber, aurora">Theme: <span id="themeName">Ocean</span></button>
     <button id="saveLayout" type="button" role="menuitem" title="Remember the current layout and panel on your next visit">Save as default view</button>
     <label class="sel" title="3-D render quality: pixel density, antialiasing, trees (Q cycles)"><span>Render quality</span>
       <select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></label>

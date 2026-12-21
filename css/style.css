@@ -240,3 +240,25 @@ body[data-layout=cinematic] .panel{background:transparent;border-color:var(--lin
   .stick .pad{touch-action:none}
   .drawer{position:static;width:100%;order:9;margin:0}
 }
+
+/* ---------- themes and spoof state (colour only) ---------- */
+.topbar{border-bottom-color:var(--line)}
+body[data-theme=neon] .ph,body[data-theme=aurora] .ph{border-image:var(--grad) 1;border-image-width:0 0 1px 0}
+body[data-theme=neon] .rseg .tab[aria-pressed=true],body[data-theme=aurora] .rseg .tab[aria-pressed=true]{background:var(--grad)}
+body[data-theme=neon] .topbar,body[data-theme=aurora] .topbar{border-image:var(--grad) 1;border-image-width:0 0 1px 0}
+.lanes tbody tr:nth-child(1) b,.lanes tbody tr:nth-child(1) .bar i{color:var(--d2)}
+.lanes tbody tr:nth-child(2) b{color:var(--d3)}.lanes tbody tr:nth-child(3) b{color:var(--d4)}
+.lanes tbody tr:nth-child(4) b{color:var(--d5)}.lanes tbody tr:nth-child(5) b{color:var(--d6)}
+.lanes tbody tr:nth-child(6) b{color:var(--d7)}.lanes tbody tr:nth-child(7) b{color:var(--d8)}
+.lanes tbody tr:nth-child(1) .bar i:not(.hot){background:var(--d2)}.lanes tbody tr:nth-child(2) .bar i:not(.hot){background:var(--d3)}
+.lanes tbody tr:nth-child(3) .bar i:not(.hot){background:var(--d4)}.lanes tbody tr:nth-child(4) .bar i:not(.hot){background:var(--d5)}
+.lanes tbody tr:nth-child(5) .bar i:not(.hot){background:var(--d6)}.lanes tbody tr:nth-child(6) .bar i:not(.hot){background:var(--d7)}
+.lanes tbody tr:nth-child(7) .bar i:not(.hot){background:var(--d8)}
+@keyframes sdb-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,92,108,.55)}50%{box-shadow:0 0 0 5px rgba(255,92,108,0)}}
+@keyframes sdb-flash{0%{box-shadow:0 0 14px 2px #3ddc84;border-color:#3ddc84}40%{box-shadow:0 0 14px 2px #ffb020;border-color:#ffb020}100%{box-shadow:none}}
+body[data-state=spoofing] .topbar{border-color:var(--spoof);box-shadow:0 0 14px rgba(255,92,108,.45)}
+body[data-state=spoofing] .strip{background:linear-gradient(rgba(255,92,108,.10),rgba(255,92,108,.10)),var(--surface);border-color:rgba(255,92,108,.5)}
+body[data-state=spoofing] .pill.spoofing{color:#fff;background:#b3283a;border-color:var(--spoof);animation:sdb-pulse 1.2s ease-in-out infinite}
+body[data-state=spoofing] #spoof.go,body[data-state=spoofing] #spoof.go.stop{background:#c0303f;border-color:var(--spoof);color:#fff}
+body[data-state=detected] .topbar,body[data-state=detected] .strip{animation:sdb-flash 1.4s ease-out 1}
+@media (prefers-reduced-motion:reduce){body[data-state] *,body[data-state]{animation:none!important}}

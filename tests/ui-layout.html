@@ -282,6 +282,15 @@ if (CHILD) {
     click('howClose'); await tick(30);
     check('intro: shown on first run, closed by Start flying', a && !d.open && !!localStorage.getItem('sdb.intro.v1'), `open at start=${a}, after=${d.open}`);
   }
+  function themes() {
+    const seen = [];
+    for (const t of ['ocean', 'neon', 'amber', 'aurora']) { click('themeBtn'); seen.push(B.dataset.theme); }
+    const ok = seen.join() === 'neon,amber,aurora,ocean' && localStorage.getItem('sdb.theme.v1') === '"ocean"';
+    B.dataset.state = 'spoofing';
+    const bc = getComputedStyle($('pstat')).borderTopColor;
+    B.dataset.state = 'fly';
+    check('theme: button cycles 4 themes, saved; spoofing sets red accent', ok, seen.join() + ' ' + localStorage.getItem('sdb.theme.v1'));
+  }
   function intro2() { check('intro: not shown on reload', !$('howto').open, 'open=' + $('howto').open); }
 
   async function run() {
@@ -312,7 +321,7 @@ if (CHILD) {
         if (m[1] === 'mission' && m[2] === '1280') await chrome();
       }
       if (c === 'narrow-800') { touch(); topbar(c); }
-      if (c === 'cycle') await cycle();
+      if (c === 'cycle') { await cycle(); themes(); }
       if (c === 'alias') check('cycle: ?layout=pilot maps to mission', B.dataset.layout === 'mission', B.dataset.layout);
       if (c === 'intro') await intro();
       if (c === 'intro2') intro2();

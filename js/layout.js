@@ -10,6 +10,8 @@ const ORDER = Object.keys(LAYOUTS);
 const ALIAS = { pilot: 'mission', flight: 'cinematic', race: 'split', analysis: 'split', study: 'split', learn: 'split' };
 const DEFAULT_RP = { mission: 'race', cinematic: 'none', split: 'race' };
 const RPS = ['race', 'console', 'inspect', 'log', 'bench', 'none'];
+export const THEMES = { ocean: 'Ocean', neon: 'Neon', amber: 'Amber', aurora: 'Aurora' };
+const THEME_KEY = 'sdb.theme.v1';
 const VIEW_KEY = 'sdb.view.v3', INTRO_KEY = 'sdb.intro.v1';
 
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -24,6 +26,18 @@ export function initLayout($) {
   let rp = RPS.includes(saved.rp) && norm(saved.layout) === layout ? saved.rp : DEFAULT_RP[layout];
   if (norm(params.get('layout'))) rp = DEFAULT_RP[layout];   // an explicit link wins over the saved panel
   let drawer = '';
+  const savedTheme = load(THEME_KEY);
+  let theme = THEMES[savedTheme] ? savedTheme : 'ocean';
+  const getTheme = () => theme;
+  function setTheme(n) {
+    if (!THEMES[n]) return;
+    theme = n;
+    body.dataset.theme = n;
+    store(THEME_KEY, n);
+    const el = document.getElementById('themeName');
+    if (el) el.textContent = THEMES[n];
+  }
+  setTheme(theme);
 
   const menu = $('menu'), menuBtn = $('menuBtn');
   const howto = $('howto'), keys = $('keys');
@@ -69,6 +83,7 @@ export function initLayout($) {
   const keysDlg = () => { setMenu(false); openDialog(keys); };
 
   $('layoutBtn').addEventListener('click', cycle);
+  $('themeBtn').addEventListener('click', () => { const k = Object.keys(THEMES); setTheme(k[(k.indexOf(theme) + 1) % k.length]); });
   menuBtn.addEventListener('click', () => setMenu(menu.hidden));
   for (const p of document.querySelectorAll('.pick')) p.addEventListener('click', () => { set(p.dataset.pick); setMenu(false); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) setMenu(false); });
@@ -111,5 +126,5 @@ export function initLayout($) {
   try { intro = !localStorage.getItem(INTRO_KEY); } catch { /* ignore */ }
   if (intro && params.get('intro') !== '0') openDialog(howto);
 
-  return { cycle, set, panel, keys: keysDlg, consoleShown: () => rp === 'race' || rp === 'console' };
+  return { getTheme, setTheme, cycle, set, panel, keys: keysDlg, consoleShown: () => rp === 'race' || rp === 'console' };
 }

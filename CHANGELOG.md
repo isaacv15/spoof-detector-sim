@@ -140,3 +140,6 @@ Committed as a checkpoint on request while agents were still working; the unit t
 - css/tokens.css (8 px grid, two type sizes, one cyan accent, red/amber only for alarms); css/style.css and css/fpv.css rewritten.
 - tests/ui-layout.html rewritten (127 checks, 15 cases); mainflow/console3d/inspector updated; run.sh budgets raised for the heavier layout page. 21/21.
 - Stashed, not included: TF-20 obstacle collision and TF-49/50 stick pad (they break autopilot3d, the bench and sticks S15/S16 until updated).
+
+## 19. Themes and red spoof state (2026-12-21), v19
+- Four themes (ocean default, neon, amber, aurora) as token sets in css/tokens.css, cycled by "Theme" in the menu and saved (sdb.theme.v1); each detector D2-D8 has its own hue. While a spoof is live (data-state "spoofing") the accent turns red (top bar glow, pulsing pill, strip tint, red Start spoof); "detected" flashes green then amber. Alarm colours do not change with the theme. Contrast is only checked on the default theme. 21/21.
