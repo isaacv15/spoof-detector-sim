@@ -2,6 +2,8 @@
 
 All changes since the project started, newest last. Pushed commits are listed with their hash.
 
+Versions: v1 `61a52c5` · v2 `4860ea8` · v3 `2556e87` · v4 `3745905` · v5 `a87ed48` (pushed 2026-12-20, force push after the history rewrite).
+
 ## 0. Starting point (v1, before version control)
 - Interactive drone spoofing sim: 2-D point-mass drone flown with WASD/arrows or a gamepad.
 - Spoof models (scenario a, the drone falsifies its own DroneID): Jump A, Jump B, Drift, plus an honest GPS glitch.
@@ -68,3 +70,9 @@ All changes since the project started, newest last. Pushed commits are listed wi
 - Tuning from end-to-end tests: altitude-hold latch uses half the stopping distance (less overshoot);
   keyboard acro throttle 0.8 /s; keyboard roll/pitch scaled to 70% in acro.
 - README controls and file map updated; CLAUDE.md firewall list now includes quad.js and view3d.js.
+
+## 6. Loop state, test base and audits (2026-12-20), v6
+- docs/next-steps.md is now the single source of truth for the loop (Resume here, Open bugs TF-##, Fixed, decisions, ideas, study guide).
+- Test base (jsc and Node): tests/unit-quad.mjs (22), tests/unit-kalman.mjs (10), tests/firewall.mjs (4), tests/sticks.html (21), shared harness tests/lib/harness.mjs.
+- tools/headless-bench.mjs runs under Node, JavaScriptCore and Deno; its output is identical to before.
+- Physics and detection audits written to docs/loop-status/ and logged as TF-23..TF-43. No behaviour change in this version.

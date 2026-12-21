@@ -1,3 +1,110 @@
+# Spoof-detector-sim: loop state (single source of truth)
+
+A new session resumes from this file: read it top to bottom, then continue the loop in "Resume here".
+
+## Resume here
+- **Current version:** v5 (`a87ed48`, 3-D FPV flight). Next commit is **v6**.
+- **Loop:** find → fix → test → log → commit+push (see "Workflow"). Push to main is pre-approved, but only when all
+  tests pass (main deploys the live site).
+- **Priority order:** (1) open bugs; (2) lag/frame rate (step 2); (3) detection redesign (step 3); (4) ideas backlog (step 5).
+- **In progress:** wave 1 started 2026-12-20: test infrastructure (`npm test`), perf overlay + profiling,
+  5 read-only auditors (physics, detection, rendering/perf, UI/layout, input), detection design review.
+  **RESUMED 2026-12-20 22:30:** all 6 agents resumed from their saved transcripts (they may spawn sub-agents).
+  The detection audit has been folded in as TF-23..TF-34. Still waiting on: tests (run.sh, smoke, e2e, baseline),
+  perf, physics audit, UI audit, detection design.
+  **PAUSED 2026-12-20 (earlier):** every wave-1 agent was told to stop and write its status to `docs/loop-status/*.md`
+  (tests, perf, audit-physics, audit-detection, audit-ui-input, detection-design). On resume: read those first,
+  fold the bugs into Open bugs (TF-23+) and the decisions below, then continue.
+  **If the session ended mid-wave:** auditor reports were lost. Uncommitted partial work is on disk: `tests/`,
+  `js/perf.js`, `tools/headless-bench.mjs` edits. Check `git status`, finish/verify those (run `sh tests/run.sh`),
+  then re-run only the auditors whose findings aren't logged below.
+- **Next actions:** fold the wave-1 reports into the sections below, then fix open bugs one by one (one fixer per
+  bug, separate files), each with a test that fails before and passes after.
+
+## Workflow (how the loop runs)
+- **Commit policy (user, 2026-12-20):** commits are benchmarks/checkpoints, not perfection. Commit whenever a verified chunk lands, as long as nothing that passed before now fails and any bench change is explained. Open bugs are allowed. Never commit files another agent is editing.
+- Auditor agents (read-only) report bugs; only the coordinator writes to this file (avoids edit conflicts).
+- Fixer agents: one bug each, own only the files it needs, add a failing-then-passing test under `tests/`.
+- Tester: run the full suite after each fix; new failures become new bugs here.
+- Before every commit: all tests pass; update this file (Open bugs / Fixed / Resume here) and add one line to
+  CHANGELOG.md. Commit message: `vN: <summary> (TF-xx)`. Then push to main.
+- Hard rules: truth firewall (detectors get frames only); same false-alarm rate before comparing speed; no
+  proprietary material; all numbers are simulation results. No AI/tool watermarks or co-author lines anywhere;
+  isaacv15 is the only contributor.
+- Environment notes: Node is NOT installed on the dev Mac. Tests must also run with macOS JavaScriptCore
+  (`/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc -m file.mjs`) and headless
+  Chrome (`--use-angle=swiftshader --enable-unsafe-swiftshader`). Headless Chrome runs requestAnimationFrame only a
+  few times under `--virtual-time-budget`, so page tests drive frames with a timer (TF-22). Software rendering is
+  slow (~4 min per 3-D page test) and not representative of GPU speed.
+- `dev/` is gitignored scratch space for test pages and screenshots.
+
+## Tests that must pass before a commit
+- `npm test` (or `sh tests/run.sh` without Node): to be built in wave 1. Must include the detection benchmark at
+  30 trials compared against a stored baseline, the stick unit checks, the keyboard → physics end-to-end checks,
+  and a zero-console-error page load at 1440×900 and 2560×1400.
+- Detection results may only change on purpose, with the reason recorded under "Detection design decisions".
+
+## Open bugs
+| ID | Symptom | How to reproduce | Suspected cause |
+|---|---|---|---|
+| TF-2 | False-alarm rate in the benchmark uses transmitted time, not received time. | Read `benchmark.js` `honestMin`. | Counted before the dropped-packet check. Decide: document or change. |
+| TF-3 | D7 needs D5/D6 thresholds inside DetectorBank before calibration exists. | `calibrate.js` passes `Infinity` placeholders. | Fusion computed inside the bank instead of after thresholds. |
+| TF-4 | No automated tests; truth firewall not enforced. | No `tests/` folder. | Being addressed in wave 1. |
+| TF-5 | "Alarmed on GPS glitch" definition (alarm within 8 s) not shown in UI. | Benchmark table column header. | Missing label. |
+| TF-10 | Windows launcher `start.bat` never tested. | Double-click on Windows. | No Windows machine available. |
+| TF-12 | Race preset ~860 px tall: D7 row needs scrolling. | `?layout=race` at 1440×860. | Panel height. |
+| TF-13 | D1 (and other thresholds) false-alarm in FPV mode: "Rising" with no spoof at ~50 km/h. | FPV mode, fly fast, no spoof. | Thresholds calibrated on slow 2-D autopilot flights; detectors horizontal only. See step 3. |
+| TF-14 | Pilot preset, window ~813 px tall: race panel scrolls ~20 px. | 1440×813, `?layout=pilot`. | Console already at its 2:1 limit. |
+| TF-15 | Console auto-size ignores race-panel text changes. | Resize text, not window. | Recomputed on resize only. |
+| TF-16 | Study/Analysis presets: console ~2.2–2.6:1 with large side bars. | `?layout=study`. | Pre-existing layout choice. |
+| TF-17 | Narrow screens: panels grow to content (up to 80% height). | Width < 900 px. | Layout fallback design. |
+| TF-20 | Drone flies through pillars and gates. | Fly into a gate post. | No obstacle collision (`OBSTACLES` exported by view3d.js). |
+| TF-21 | Frame rate unmeasured on real hardware; user reports lag. | Fly in a browser. | To profile (step 2). |
+| TF-23 | **High.** Respawn teleport is fed to the detectors as one track: D1–D5/D7 alarm 40/40; D5/D7 stay latched 352 s (76 m) to over 1 h (300 m); any spoof in that window counts as "caught" at 0 s. | dev/audit-respawn.mjs, dev/audit-latch.mjs | main.js:211-215 `respawn()` doesn't call `resetTrack`. |
+| TF-24 | **High.** CUSUM never resets and has no cap; fast acro (mean NIS 4.6 > 2+k) leaves D5/D7 alarmed 99% of the time; takes ~60 s to clear. | dev/audit-fa-quad.mjs (acro 35) | detectors.js:48 (D5), :67 (D6). |
+| TF-25 | **High.** Thresholds don't transfer to 3-D flight: beginner keyboard D3/D4/D5/D7 give 4–7 FA/10 min, acro 25 m/s gives 24–46 (target 1). This is TF-13, now measured. | audit table in docs/loop-status/audit-detection.md | calibrate.js runs only on the gentle 2-D autopilot (main.js:49-50); config.js:22 sigA 4. |
+| TF-26 | **High.** "Benchmark on my flying" with autopilot thresholds counts false alarms as detections (acro 25: D5 drift "100% at 2.9 s" vs real D6 10.5 s); the headline is wrong. | dev/audit-quadbench.mjs | main.js:336-342 uses the current `h`; benchmark.js:44 counts an alarm already on at onset; renderBench ignores FA. Audit #13: in acro, D5/D7 are already alarming at onset in 118–330 of 400 drift trials (main.js:137, benchmark.js:44). Fix: require the detector to be clear at onset. Audit #13: in acro, D5/D7 are already alarming at onset in 118–330 of 400 drift trials (main.js:137, benchmark.js:44). Fix: require the detector to be clear at onset. |
+| TF-27 | Calibration targets the per-packet exceedance rate, but scoring counts rising edges; D4–D7 episodes last ~2 packets, so their scored FA rate is ~half → not the same FA rate across detectors. | dev/audit-calib.mjs (1) | calibrate.js:36-38 vs benchmark.js:45, main.js:140. |
+| TF-28 | Calibration is noisy (~12 packets above each threshold); over seeds D5 ranges 10.5–17.1; the default seed 11 is the most sensitive; D7 on 20 h held out = 1.74 FA/10 min. | dev/audit-calib.mjs (2),(3) | calibrate.js:16-31, main.js:50 (4×30 min). |
+| TF-29 | Wall impacts raise D6/D7 FA (D6 2.17 vs 1.33). | dev/audit-fa-quad.mjs (beginner, no wall avoidance) | quad.js wall clamp; D6 range term detectors.js:61-62. Low-med. Audit #14: D6 17.6 FA/10 min on wall hits within 30 m of a receiver (small sample). |
+| TF-30 | Live honest time excludes dropped/warm-up packets; the benchmark counts transmitted time → live FA rate reads ~5% high. | read main.js:134 vs benchmark.js:38 | main.js:134. Low. |
+| TF-31 | Live scoring counts alarms during a GPS glitch as false alarms; the benchmark excludes them. | read main.js:133-142 vs benchmark.js:43-45 | main.js:133. Low. |
+| TF-32 | DetectorBank receives the full opts (attack type, drift speed, smart flag); only bearingSigDeg is used. Firewall smell. | main.js:65, benchmark.js:30 | detectors.js:12. Low. |
+| TF-33 | Benchmark median taken over caught trials only; "3% · 3.8 s" shown as reliable; FA column ±45% shown to 2 decimals. | bench output | benchmark.js:58-63. Low. |
+| TF-35 | **High.** Recorder treats a respawn teleport as honest flight → "calibrate on my flying" thresholds inflate 5–70× (D3 15→818, D5 15→1103). Detection audit #12 confirms: acro with a crash every 90 s → D3 12.7→2471, D5 10.5→11385, D6 11.3→35.9; D7 is blinded too. | dev/phys-recorder-teleport.mjs | main.js:288 keeps recording; traj.js:28-35 has no segment breaks. |
+| TF-36 | Pressing M mid-air (beginner→acro) sets throttle to 0 → crash from ≤6 m. | dev/phys-mode-switch.mjs | sticks.js:77 sets ly=−1. Med. |
+| TF-37 | Walls and ground skids zero velocity instantly (35 m/s wall hit → ~5.5 FA); a 40 m/s, 60° ground hit isn't a crash. Overlaps TF-29. | dev/phys-wall-fa.mjs, dev/phys-ground-speed.mjs | quad.js:274-278 wall clamp, :269-270 friction, :263 crash test uses only vertical speed and tilt. Med. |
+| TF-38 | Switching acro→beginner exactly inverted never recovers (b3×d = 0 at 180°). | dev/phys-inverted.mjs | quad.js:219-226. Low. |
+| TF-39 | A slow upside-down touchdown isn't a crash; the drone self-rights, or at exactly 180° stays stuck with no respawn. | dev/phys-inverted.mjs | quad.js ground contact. Low. |
+| TF-40 | Jump B from a hover always marches east. | dev/phys-jumpb-heading.mjs | attacks.js:23 has no speed guard. Low. |
+| TF-41 | Keys held through a respawn are dropped until pressed again. | dev/phys-respawn-keys.mjs | sticks.js:83 clears the key state. Low. |
+| TF-42 | Recorder sample-timing jitter (<2% effect on calibration). | dev/phys-recorder-jitter.mjs | main.js recorder. Low. |
+| TF-43 | Unused `Input` class in flight.js. | read | flight.js. Low (cleanup). |
+| TF-34 | Stale dev test: dev/sticks-test.html expects thrRate 1.2 (now 0.8). Fixed in the tests/ port. | dev/sticks-test.html#selftest | Test not updated after TF-19. Low. |
+
+## Fixed
+| ID | What fixed it | Test that proves it |
+|---|---|---|
+| TF-1 | Explainer text no longer claims broadcast.js is the only truth reader (index.html "How it works"). | Manual review. |
+| TF-6 | render.js letterboxes the world into any canvas size. | Screenshots at several panel shapes. |
+| TF-7 | Control strip reorganised; calibration text shortened (index.html, main.js). | Screenshot at 1440×860. |
+| TF-8 | main.js: delegated blur on change/click so WASD/Space keep working. | Manual. |
+| TF-9 | layout.js `arrangeViews` stacks views when that draws the map larger. | Screenshot, Analysis preset. |
+| TF-11 | Commit history rewritten without co-author lines; tool meta tag removed. | GitHub contributors API lists only isaacv15. |
+| TF-18 | quad.js: altitude hold latched at z + 0.5·vz/kvz. | dev/fpv-e2e.html selftest (to move into tests/). |
+| TF-19 | sticks.js: `keyAcroScale` 0.7, `thrRate` 0.8 /s. | dev/fpv-e2e.html selftest. |
+| TF-22 | Test pages override requestAnimationFrame with a timer. | Page tests now advance frames. |
+| — | Docked console header overlapped Reveal truth (css/style.css `.ph b` nowrap). | Screenshot 1440×900 (v5). |
+
+## Detection design decisions
+(To be filled by the step-3 review: keep / change / drop each detector, with reasons.)
+
+## Ideas backlog
+Ranked by impact vs effort once the ideas agent runs. Starting list: D8 EKF "see through the spoof" view;
+delay vs false-alarm curves per detector; replay/share a flight; guided tutorial mode; mobile touch polish;
+results page for the LinkedIn post.
+
+## Study guide
 # Next steps: checking and extending the sim
 
 These are the possible next pieces of work on the sim's logic, in a sensible order. Each section says

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOT RUN</title>
+<!-- Stick unit checks (js/sticks.js): synthetic key and pointer events, stepped with a fixed dt.
+     Result goes to document.title: "ALL PASS" or "FAIL: <names>". Run by tests/run.sh (headless Chrome --dump-dom).
+     Ported from dev/sticks-test.html #selftest; expected values come from STICK so retuning doesn't break the test. -->
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/fpv.css">
+<style>
+  html,body{overflow:auto;height:auto}
+  body{display:block;padding:16px}
+  .wrap{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:12px;max-width:1200px}
+  .view{height:400px}
+  #self{font:12px/1.5 monospace;white-space:pre-wrap;margin:0}
+</style>
+<script>
+  window.__errors = [];
+  addEventListener('error', e => __errors.push('error: ' + (e.message || (e.target && (e.target.src || e.target.href)) || 'resource')), true);
+  addEventListener('unhandledrejection', e => __errors.push('unhandled rejection: ' + (e.reason && e.reason.message || e.reason)));
+</script>
+</head>
+<body>
+<div class="wrap">
+  <section class="view">
+    <div class="cv fpv" id="cv">
+      <canvas></canvas>
+      <div class="stick l"><div class="pad" id="padL"><i class="dot"></i></div><span class="lbl">THR / YAW</span></div>
+      <div class="stick r"><div class="pad" id="padR"><i class="dot"></i></div><span class="lbl">PITCH / ROLL</span></div>
+    </div>
+  </section>
+  <aside><p>Last non-flight key: <code id="lastKey">none</code></p><pre id="self"></pre></aside>
+</div>
+<script type="module">
+import { Sticks, STICK } from '../js/sticks.js';
+const $ = id => document.getElementById(id);
+const res = [];
+let v = null;
+const ok = (name, c, detail = '') => res.push((c ? 'PASS ' : 'FAIL ') + name + (c ? '' : '  ' + (detail || JSON.stringify(v))));
+const near = (a, b, tol = 0.02) => Math.abs(a - b) < tol;
+try {
+  const sticks = new Sticks({ leftPad: $('padL'), rightPad: $('padR'),
+    onKey: e => { $('lastKey').textContent = e.code; return e.code === 'Space'; } });
+  const key = (type, code, repeat = false) => window.dispatchEvent(new KeyboardEvent(type, { code, repeat, bubbles: true, cancelable: true }));
+  const run = sec => { for (let i = 0; i < Math.round(sec * 120); i++) v = sticks.read(1 / 120); sticks.show(); return v; };
+
+  // Keyboard, beginner: ramps, full deflection, spring back, opposite keys
+  sticks.setMode('beginner');
+  key('keydown', 'KeyW'); key('keydown', 'KeyA'); key('keydown', 'ArrowRight');
+  run(0.05); ok(`S1 tap is a small input (ly ≈ rise·0.05 = ${(STICK.rise * 0.05).toFixed(2)})`, near(v.ly, Math.min(1, STICK.rise * 0.05), 0.03));
+  run(0.5); ok('S2 W+A+Right held → full deflection', v.ly === 1 && v.lx === -1 && v.rx === 1 && v.ry === 0);
+  key('keyup', 'KeyW'); key('keyup', 'KeyA'); key('keyup', 'ArrowRight');
+  run(0.15); ok('S3 beginner: released sticks spring back to 0', v.ly === 0 && v.lx === 0 && v.rx === 0);
+  key('keydown', 'KeyW'); key('keydown', 'KeyS'); run(0.3); ok('S4 opposite keys cancel', v.ly === 0);
+  key('keyup', 'KeyW'); key('keyup', 'KeyS');
+
+  // Keyboard, acro: throttle starts at zero, ramps at thrRate, holds on release; arrows scaled
+  sticks.setMode('acro'); run(0.1); ok('S5 acro starts at zero throttle (ly = -1)', v.ly === -1);
+  key('keydown', 'KeyW'); run(0.5); key('keyup', 'KeyW'); const held = v.ly;
+  ok(`S6 acro: W raises throttle at thrRate ${STICK.thrRate}/s`, near(held, -1 + STICK.thrRate * 0.5));
+  run(1); ok('S7 acro: throttle holds after release', v.ly === held);
+  key('keydown', 'ArrowRight'); run(0.5);
+  ok(`S8 acro: held arrow reaches keyAcroScale ${STICK.keyAcroScale}, not full stick`, near(v.rx, STICK.keyAcroScale, 1e-9));
+  key('keyup', 'ArrowRight'); run(0.3); ok('S9 acro: released arrow springs back', v.rx === 0);
+
+  // Touch pads
+  const pad = $('padR'), r = pad.getBoundingClientRect();
+  ok('S10 right pad has a size (CSS loaded)', r.width > 20 && r.height > 20, `pad ${r.width}×${r.height}`);
+  const pe = (type, x, y) => pad.dispatchEvent(new PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 }));
+  pe('pointerdown', r.left + r.width * 0.75, r.top + r.height * 0.25);
+  // (0.5, 0.5) has radius 0.707 -> radial dead zone rescales it per axis
+  const m = Math.SQRT1_2, k = (m - STICK.dead) / (1 - STICK.dead) / m * 0.5;
+  run(0.02); ok(`S11 touch right pad (0.5, 0.5) → ${k.toFixed(3)} each after dead zone, src Touch`, near(v.rx, k) && near(v.ry, k) && v.src === 'Touch');
+  pe('pointermove', r.left + r.width * 0.52, r.top + r.height * 0.49); run(0.02); ok('S12 inside radial dead zone → 0', v.rx === 0 && v.ry === 0);
+  pe('pointermove', r.right + 50, r.top - 50); run(0.02); ok('S13 finger outside the pad keeps it, clamps to square', v.rx === 1 && v.ry === 1);
+  pe('pointerup', r.right + 50, r.top - 50); run(0.2); ok('S14 touch release springs back, source back to Keyboard', v.rx === 0 && v.ry === 0 && v.src === 'Keyboard');
+  const pl = $('padL'), rl = pl.getBoundingClientRect();
+  pl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 8, pointerType: 'touch', clientX: rl.left + rl.width * 0.25, clientY: rl.top + rl.height * 0.25, bubbles: true, cancelable: true }));
+  const yawDz = -(0.5 - STICK.dead) / (1 - STICK.dead);
+  run(0.02); ok(`S15 acro left pad: yaw axial dead zone (${yawDz.toFixed(3)}), throttle raw (0.5)`, near(v.lx, yawDz) && near(v.ly, 0.5));
+  pl.dispatchEvent(new PointerEvent('pointerup', { pointerId: 8, pointerType: 'touch', bubbles: true }));
+  run(0.3); ok('S16 acro touch release: throttle holds, yaw springs back', near(v.ly, 0.5) && v.lx === 0);
+
+  // Non-flight keys and focus loss
+  const ev = new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true });
+  window.dispatchEvent(ev); ok('S17 onKey gets Space and preventDefault is applied', $('lastKey').textContent === 'Space' && ev.defaultPrevented);
+  const evR = new KeyboardEvent('keydown', { code: 'KeyR', repeat: true, bubbles: true, cancelable: true });
+  $('lastKey').textContent = 'none'; window.dispatchEvent(evR); ok('S18 auto-repeat of a non-flight key is skipped', $('lastKey').textContent === 'none');
+  const evA = new KeyboardEvent('keydown', { code: 'ArrowDown', bubbles: true, cancelable: true });
+  window.dispatchEvent(evA); ok('S19 flight key gets preventDefault (no page scroll)', evA.defaultPrevented);
+  window.dispatchEvent(new Event('blur')); ok('S20 window blur clears held keys', sticks.keys.size === 0);
+  sticks.reset(); v = sticks.read(0); ok('S21 reset() in acro: centred, throttle cut', v.lx === 0 && v.rx === 0 && v.ry === 0 && v.ly === -1);
+} catch (e) {
+  res.push('FAIL exception: ' + (e && e.stack || e));
+}
+for (const e of window.__errors) res.push('FAIL page ' + e);
+$('self').textContent = res.join('\n');
+const failed = res.filter(x => x.startsWith('FAIL'));
+document.title = failed.length ? 'FAIL: ' + failed.map(x => x.slice(5)).join(' | ') : `ALL PASS (${res.length} checks)`;
+</script>
+</body>
+</html>
