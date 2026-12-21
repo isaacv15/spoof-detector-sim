@@ -76,8 +76,6 @@ A new session resumes from this file: read it top to bottom, then continue the l
 | TF-37 | Walls and ground skids zero velocity instantly (35 m/s wall hit → ~5.5 FA); a 40 m/s, 60° ground hit isn't a crash. Overlaps TF-29. | dev/phys-wall-fa.mjs, dev/phys-ground-speed.mjs | quad.js:274-278 wall clamp, :269-270 friction, :263 crash test uses only vertical speed and tilt. Med. |
 | TF-38 | Switching acro→beginner exactly inverted never recovers (b3×d = 0 at 180°). | dev/phys-inverted.mjs | quad.js:219-226. Low. |
 | TF-39 | A slow upside-down touchdown isn't a crash; the drone self-rights, or at exactly 180° stays stuck with no respawn. | dev/phys-inverted.mjs | quad.js ground contact. Low. |
-| TF-40 | Jump B from a hover always marches east. | dev/phys-jumpb-heading.mjs | attacks.js:23 has no speed guard. Low. |
-| TF-41 | Keys held through a respawn are dropped until pressed again. | dev/phys-respawn-keys.mjs | sticks.js:83 clears the key state. Low. |
 | TF-42 | Recorder sample-timing jitter (<2% effect on calibration). | dev/phys-recorder-jitter.mjs | main.js recorder. Low. |
 | TF-43 | Unused `Input` class in flight.js. | read | flight.js. Low (cleanup). |
 | TF-34 | Stale dev test: dev/sticks-test.html expects thrRate 1.2 (now 0.8). Fixed in the tests/ port. | dev/sticks-test.html#selftest | Test not updated after TF-19. Low. |
@@ -85,6 +83,9 @@ A new session resumes from this file: read it top to bottom, then continue the l
 ## Fixed
 | ID | What fixed it | Test that proves it |
 |---|---|---|
+| TF-40 | js/attacks.js:23-31: the starting heading is the velocity direction if moving, else truth.yaw, else a seeded random heading. Bench byte-identical. | tests/unit-attacks.mjs A1/A2/A5 |
+| TF-41 | js/sticks.js reset() no longer clears held keys. | tests/unit-sticks-mode.mjs M5/M7 |
+| TF-36 (partial→done with main.js) | js/sticks.js setMode(mode,{airborne}) uses the hover stick value when airborne; main.js:211 passes `airborne: !S.drone.onGround` (main.js lands with the perf commit). | tests/unit-sticks-mode.mjs M1/M2 |
 | TF-1 | Explainer text no longer claims broadcast.js is the only truth reader (index.html "How it works"). | Manual review. |
 | TF-6 | render.js letterboxes the world into any canvas size. | Screenshots at several panel shapes. |
 | TF-7 | Control strip reorganised; calibration text shortened (index.html, main.js). | Screenshot at 1440×860. |

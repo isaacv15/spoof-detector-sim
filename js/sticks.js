@@ -8,7 +8,12 @@
 //   'beginner'  every axis springs back to 0 (ly = 0 means hold altitude).
 //   'acro'      ly is raw throttle and holds where it is left, like a non-centring throttle gimbal.
 //               ly = -1 is zero throttle.
-// This module only reads input devices; it never sees the drone state.
+// This module only reads input devices; it never sees the drone state (the caller says whether it is airborne).
+
+import { QUAD } from './quad.js';
+
+// Acro stick that gives hover thrust: T_cmd = (ly + 1) / 2 = 1/(T/W)  ->  ly = 2/(T/W) - 1
+export const HOVER_LY = 2 / QUAD.tw - 1;
 
 export const STICK = {
   rise: 6,        // /s, key held: stick moves toward ±1 (full deflection in ~0.17 s)
@@ -70,17 +75,19 @@ export class Sticks {
     this.setMode(this.mode);
   }
 
-  // Changing mode also moves the throttle stick to a safe spot: zero throttle in acro
-  // (as a real radio needs before arming), centre = hold altitude in beginner.
-  setMode(mode) {
+  // Changing mode also moves the throttle stick to a safe spot: centre = hold altitude in beginner;
+  // in acro, zero throttle on the ground (as a real radio needs before arming) but hover throttle
+  // in the air, so switching mid-flight doesn't cut the motors and drop the drone.
+  setMode(mode, { airborne = false } = {}) {
     this.mode = mode === 'acro' ? 'acro' : 'beginner';
-    this.s.ly = this.mode === 'acro' ? -1 : 0;
+    this.s.ly = this.mode === 'acro' ? (airborne ? HOVER_LY : -1) : 0;
     for (const p of this.pads) p.el.dataset.mode = this.mode;
   }
 
-  // Sticks to rest (centred, throttle cut in acro). Useful on respawn.
+  // Sticks to rest (centred, throttle cut in acro). Useful on respawn. Keys that are still physically
+  // held stay in the set: browsers only auto-repeat the last key pressed, so clearing them would ignore
+  // every other held key until it was released and pressed again. read() ramps them in from rest.
   reset() {
-    this.keys.clear();
     this.s.lx = this.s.rx = this.s.ry = 0;
     this.s.ly = this.mode === 'acro' ? -1 : 0;
   }

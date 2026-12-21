@@ -76,3 +76,9 @@ Versions: v1 `61a52c5` · v2 `4860ea8` · v3 `2556e87` · v4 `3745905` · v5 `a8
 - Test base (jsc and Node): tests/unit-quad.mjs (22), tests/unit-kalman.mjs (10), tests/firewall.mjs (4), tests/sticks.html (21), shared harness tests/lib/harness.mjs.
 - tools/headless-bench.mjs runs under Node, JavaScriptCore and Deno; its output is identical to before.
 - Physics and detection audits written to docs/loop-status/ and logged as TF-23..TF-43. No behaviour change in this version.
+
+## 7. Flight input fixes (2026-12-20), v7
+- TF-40: Jump B from a hover follows the drone's nose (or a seeded random heading) instead of always going east.
+- TF-41: keys held through a respawn keep working.
+- TF-36: switching to FPV mid-air keeps a hover throttle (the sticks.js side; the main.js call ships with the perf commit).
+- New tests: tests/unit-sticks-mode.mjs (9), tests/unit-attacks.mjs (5). Bench output unchanged.

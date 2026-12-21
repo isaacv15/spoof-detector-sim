@@ -19,8 +19,16 @@ export function makeAttack(type, prm, rng, truth) {
     a.spoofVel = prm.smart;
   }
   if (type === 'jumpB') {
-    a.s = [...truth.p];                                   // fake position starts on the drone
-    a.psi = Math.atan2(truth.v[1], truth.v[0]);
+    a.s = [truth.p[0], truth.p[1]];                       // fake position starts on the drone
+    // Heading to march along: the velocity direction when really moving (same > 1 m/s rule as update()).
+    // From a hover the velocity has no direction (atan2(0, 0) = 0 would always mean east), so use the nose
+    // heading when the caller gives one (live 3-D flight), else a slow drift's direction, else a random one.
+    // The autopilot never flies slower than 1 mm/s, so the random draw never runs in the benchmark.
+    const sp = Math.hypot(truth.v[0], truth.v[1]);
+    a.psi = sp > 1 ? Math.atan2(truth.v[1], truth.v[0])
+      : Number.isFinite(truth.yaw) ? truth.yaw
+      : sp > 1e-3 ? Math.atan2(truth.v[1], truth.v[0])
+      : rng.uni(0, 2 * Math.PI);
     a.spoofVel = prm.smart;
   }
   if (type === 'glitch') { a.A = 20; a.dir = rng.uni(0, 2 * Math.PI); }
