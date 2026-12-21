@@ -9,6 +9,7 @@ A new session resumes from this file: read it top to bottom, then continue the l
 - **Priority order:** (1) open bugs; (2) lag/frame rate (step 2); (3) detection redesign (step 3); (4) ideas backlog (step 5).
 - **In progress:** wave 1 started 2026-12-20: test infrastructure (`npm test`), perf overlay + profiling,
   5 read-only auditors (physics, detection, rendering/perf, UI/layout, input), detection design review.
+  **STATE 2026-12-20 ~23:30:** pushed v6 058744f, v7 9fc5338, v8 7cbd9ba. Running: tests agent (run.sh/smoke/e2e), perf agent (owns main.js/index.html/fpv.css/view3d.js/render.js/perf.js; uncommitted), UI auditor, WP-A (broadcast.js, traj.js), WP-B (kalman.js KF3D/BiasEKF), WP-D (js/autopilot3d.js). Next: WP-C detectors → WP-E calibrate/benchmark → WP-F main.js (TF-23, TF-35, TF-32) after perf is committed.
   **RESUMED 2026-12-20 22:30:** all 6 agents resumed from their saved transcripts (they may spawn sub-agents).
   The detection audit has been folded in as TF-23..TF-34. Still waiting on: tests (run.sh, smoke, e2e, baseline),
   perf, physics audit, UI audit, detection design.
