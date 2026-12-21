@@ -168,6 +168,7 @@ export function genQuadTraj(seed, minutes, mode = 'beginner', rate = 20) {
   if (!qmode) throw new Error(`unknown autopilot mode: ${mode}`);
   const r = makeRng(seed), W = CFG.world;
   const q = new Quad(W.w / 2, W.h / 2, 30);
+  q.obstacles = false;                                  // calibration flights ignore obstacles
   const pilot = qmode === 'acro' ? new FpvPilot(r) : new BeginnerPilot(r);
   q.thr = 1 / QUAD.tw;                                  // start at hover throttle
   const dt = 1 / 120, every = Math.round(120 / rate), N = Math.round(minutes * 60 * 120);

@@ -12,6 +12,7 @@
 //               [−R3, −R5,  R4]]
 // The FPV camera is built from the world-frame nose / left / up columns of R directly (see _fpv).
 import * as THREE from './vendor/three.module.js';
+import { OBSTACLES } from './config.js';
 
 const C = {                      // palette, matches css/style.css
   bg: 0x0f1417, horizon: 0x3e525c, zenith: 0x111a1f,
@@ -28,17 +29,8 @@ const CHASE = { back: 2.6, up: 1.1, look: 2.0, kPos: 10, kHdg: 6 };   // m, m, m
 const TAG_PX = 50;               // tag ring scale = distance / TAG_PX → ring radius subtends 2/50 rad
 const TAG_HIDE_FPV = 8;          // m; an honest tag sits ~1–2 m from the drone and would fill the FPV view
 
-// Obstacles in sim coordinates (metres). Kept ≥ 100 m from the spawn point (400, 250).
-// Exported so the physics side can add collisions later if wanted.
-export const OBSTACLES = {
-  pillars: [   // x, y, w (square side), h
-    [470, 385, 5, 30], [330, 115, 6, 45], [655, 330, 4, 20],
-    [150, 310, 6, 60], [705, 430, 5, 35], [560, 85, 4, 15]
-  ],
-  gates: [     // x, y, bottom z, yaw (deg, gate normal measured from +x CCW), opening (m)
-    [525, 300, 0, 0, 6], [300, 335, 12, 90, 6], [600, 175, 25, 30, 7], [235, 175, 5, -45, 6]
-  ]
-};
+// Obstacle data lives in config.js (physics needs it without three.js); re-exported here.
+export { OBSTACLES };
 
 // Render quality. GPU cost scales with the number of pixels drawn (× 4 with antialiasing, which takes
 // 4 samples per pixel), so each level sets a cap on the device-pixel ratio and a pixel budget:

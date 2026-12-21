@@ -48,3 +48,6 @@ Remaining (not yet done):
 - Then pick fix: if sampling -> calibrate D6 pooled over modes (its null law is mode-free) and/or more
   calib minutes/passes in js/config.js calib; if near-receiver -> exact variance without the 400 m^2 clamp
   in js/detectors.js bearingGLR (or nearR-style inflation as BiasEKF does). Task list to be written after T1-T3.
+
+## D6 beginner false alarms: resolved, no change (2026-12-21)
+Measured: the beginner threshold (21.6), the FPV one (22.0) and a pooled one (21.6) differ by under 2%; on fresh noise seeds the same threshold gives 0.5-1.7 per 10 min in both modes. Honest D6 residual variance is 1.00-1.03 in both modes, and the near-receiver clamp is not involved (all sampled episodes are 160-590 m from a receiver). The 2.4 was one high draw (episodes cluster, few events). Decision: leave D6 as is; to tighten the estimate use more held-out noise seeds, not a different detector.

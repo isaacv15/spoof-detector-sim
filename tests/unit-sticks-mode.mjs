@@ -95,5 +95,24 @@ const releaseAll = () => { ev('blur'); };
   check('M8 blur clears held keys', s.s.ly === 0, `ly ${f(s.s.ly)}`);
 }
 
+// M9 TF-49 / TF-50: pad drops focus after pointer use; acro throttle pad starts from the current value.
+{
+  const mk = () => { const h = {}, el = { dataset: {}, blurred: 0, classList: { add() {}, remove() {} }, style: { setProperty() {} },
+    querySelector: () => ({}), insertAdjacentHTML() {}, addEventListener: (t, f) => { h[t] = f; },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }), setPointerCapture() {},
+    blur() { el.blurred++; } }; return { el, h }; };
+  const { el, h } = mk();
+  const s = new Sticks({ leftPad: el });
+  s.setMode('acro', { airborne: true });
+  const ly0 = s.s.ly;
+  h.pointerdown({ pointerId: 1, pointerType: 'touch', clientX: 50, clientY: 10, preventDefault() {} });   // touch near top
+  const c = s.read(1 / 60);
+  check('M9a acro throttle pad: touching does not make the throttle jump', Math.abs(c.ly - ly0) < 1e-9, `ly ${f(c.ly, 3)} vs ${f(ly0, 3)}`);
+  h.pointermove({ pointerId: 1, clientX: 50, clientY: 0 });
+  check('M9b dragging up raises throttle relative to start', s.read(1 / 60).ly > ly0 + 0.15, `ly ${f(s.s.ly, 3)}`);
+  h.pointerup({ pointerId: 1 });
+  check('M9c pad is blurred after pointer use (no key focus)', el.blurred >= 1, `blur calls ${el.blurred}`);
+}
+
 info('main.js must pass the flag: sticks.setMode(m, { airborne: !S.drone.onGround })');
 finish('unit-sticks-mode');

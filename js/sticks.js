@@ -141,7 +141,7 @@ export class Sticks {
     let touch = false;
     for (const p of this.pads) {
       if (p.id === null) continue;
-      [s[p.ax], s[p.ay]] = p.ax === 'lx' ? this.shape(p.x, p.y) : radial(p.x, p.y);
+      [s[p.ax], s[p.ay]] = this.padOut(p);
       touch = true;
     }
 
@@ -162,6 +162,15 @@ export class Sticks {
   // Left stick dead zone: radial in beginner; in acro only yaw gets one, throttle stays raw.
   shape(x, y) {
     return this.mode === 'acro' ? [clamp(axial(x)), clamp(y)] : radial(x, y);
+  }
+
+  // Output of a held pad. Acro throttle is relative to its value at touch, so touching doesn't make it jump.
+  padOut(p) {
+    if (p.ax === 'lx') {
+      if (this.mode === 'acro') return [clamp(axial(p.x)), clamp((p.base ?? 0) + p.y - (p.y0 ?? 0))];
+      return radial(p.x, p.y);
+    }
+    return radial(p.x, p.y);
   }
 
   keyTarget(a) {
@@ -207,7 +216,8 @@ export class Sticks {
       el.classList.remove('held');
       // The output keeps the release value; read() then springs it home
       // (or leaves the acro throttle where it is).
-      [this.s[ax], this.s[ay]] = ax === 'lx' ? this.shape(p.x, p.y) : radial(p.x, p.y);
+      [this.s[ax], this.s[ay]] = this.padOut(p);
+      if (el.blur) el.blur();      // TF-49: a pad must not keep focus, or keys act on it
     };
     el.addEventListener('pointerdown', e => {
       if (p.id !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -218,6 +228,8 @@ export class Sticks {
       el.classList.add('held');
       if (this.src === 'Gamepad') this.src = 'Keyboard';   // touching takes over from an idle gamepad
       move(e);
+      p.y0 = p.y; p.base = this.s[ay];   // TF-50: acro throttle moves relative to where it was
+      if (el.blur) el.blur();
     });
     el.addEventListener('pointermove', e => { if (e.pointerId === p.id) move(e); });
     el.addEventListener('pointerup', release);

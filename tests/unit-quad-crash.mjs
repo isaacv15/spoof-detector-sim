@@ -4,7 +4,7 @@
 // TF-39 (slow upside-down touchdown is not a crash).
 // Run: node tests/unit-quad-crash.mjs   or   jsc -m tests/unit-quad-crash.mjs
 import { Quad, QUAD } from '../js/quad.js';
-import { CFG } from '../js/config.js';
+import { CFG, OBSTACLES } from '../js/config.js';
 import { check, finish } from './lib/harness.mjs';
 
 const dt = 1 / 120, D = 180 / Math.PI;
@@ -107,6 +107,20 @@ for (const phi of [180, 170]) {
   check('C7 slow level touchdown while drifting is a landing that stops (no crash)',
     !q.crashed && q.onGround && Math.abs(q.v[0]) < 0.01 && q.p[0] - x0 < 3,
     `crashed ${q.crashed}, vx ${f(q.v[0], 3)}, slid ${f(q.p[0] - x0)} m`);
+}
+
+// C8 (TF-20): flying into a pillar crashes; through a gate opening does not; into the gate frame does.
+{
+  const P = OBSTACLES.pillars[0], G = OBSTACLES.gates[0];   // pillar (470,385,w5,h30); gate (525,300,z0 0, yaw 0, a 6)
+  const fly = (x, y, z, vx, vy) => {
+    const q = new Quad(x, y, z); q.thr = hover; q.v[0] = vx; q.v[1] = vy;
+    for (let i = 0; i < 240 && !q.crashed; i++) q.step({ lx: 0, ly: lyHover, rx: 0, ry: 0 }, 'acro', dt);
+    return q;
+  };
+  check('C8a pillar impact is a crash', fly(P[0] - 12, P[1], 10, 8, 0).crashed, 'flew into pillar');
+  check('C8b flying over a pillar is fine', !fly(P[0] - 12, P[1], P[3] + 5, 8, 0).crashed, 'above pillar');
+  check('C8c gate opening is passable', !fly(G[0] - 12, G[1], G[4] / 2 + 0.45, 8, 0).crashed, 'through gate');
+  check('C8d gate frame is a crash', fly(G[0] - 12, G[1] + G[4] / 2 + 0.2, 3, 8, 0).crashed, 'into side bar');
 }
 
 finish('unit-quad-crash');

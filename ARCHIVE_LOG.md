@@ -152,3 +152,4 @@ results page for the LinkedIn post.
 - 2026-12-21: v18 UI redesign: three layouts (mission/cinematic/split), tokens, top bar, race lanes, drawers; 21/21.
 - 2026-12-21: v19 four themes + red spoof state; 21/21.
 - 2026-12-21: v20 theme drop-down, single-accent themes, solid green on detect; 21/21.
+- 2026-12-21: v21 TF-20 obstacle collision, TF-49/50 sticks, D6 verdict (noise, no change); 21/21.

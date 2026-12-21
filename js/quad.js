@@ -47,7 +47,7 @@
 //   Ceiling at QUAD.ceiling: the upward velocity component is zeroed.
 //   Attitude error beyond 90° uses a unit-size b3 × d (and a fixed roll axis when exactly inverted), so the
 //   self-levelling loops never stall at 180° where sin(error) = 0.
-import { CFG } from './config.js';
+import { CFG, OBSTACLES } from './config.js';
 
 const D2R = Math.PI / 180;
 
@@ -95,6 +95,7 @@ export const QUAD = {
   fenceK: 0.5,          // beginner keep-in fence: target speed toward a wall per metre of room (1/s); kv/4 = no overshoot
   fenceBuf: 2,          // beginner keep-in fence: stop this far short of the wall (m)
   wallMargin: 5,        // keep-in distance from the world edges (m)
+  obstR: 0.3,           // craft radius for obstacle contact (m)
   ceiling: 120          // max altitude (m)
 };
 
@@ -116,6 +117,7 @@ export class Quad {
     this._wc = new Float64Array(3);   // commanded body rates (scratch)
     this._E = new Float64Array(9);    // rotation increment (scratch)
     this._T = new Float64Array(9);    // R·E product (scratch)
+    this.obstacles = true;            // obstacle collision (pilot flight); calibration autopilots switch it off
     this.reset(x, y, z);
   }
 
@@ -295,12 +297,34 @@ export class Quad {
       if (vh > 0) { const f = Math.max(0, 1 - Q.mu * Q.g * dt / vh); v[0] *= f; v[1] *= f; }
     } else this.onGround = false;
 
+    if (this.obstacles && this._hitObstacle()) { this._crash(); return; }
     if (p[2] > Q.ceiling) { p[2] = Q.ceiling; if (v[2] > 0) v[2] = 0; }
     const mg = Q.wallMargin, X = CFG.world.w - mg, Y = CFG.world.h - mg;
     if (p[0] < mg) { p[0] = mg; if (v[0] < 0 && this._wall(0, 1)) return; }
     else if (p[0] > X) { p[0] = X; if (v[0] > 0 && this._wall(0, 1)) return; }
     if (p[1] < mg) { p[1] = mg; if (v[1] < 0 && this._wall(1, 0)) return; }
     else if (p[1] > Y) { p[1] = Y; if (v[1] > 0 && this._wall(1, 0)) return; }
+  }
+
+  // Pillars (square prisms, ground to h) and gates (square frame, thickness 0.45, poles to the ground
+  // when z0 > 0). The craft is a sphere of radius obstR; touching solid material is a crash.
+  _hitObstacle() {
+    const p = this.p, r = QUAD.obstR;
+    for (const [x, y, w, h] of OBSTACLES.pillars) {
+      if (Math.abs(p[0] - x) < w / 2 + r && Math.abs(p[1] - y) < w / 2 + r && p[2] < h + r) return true;
+    }
+    const t = 0.45;
+    for (const [x, y, z0, yawDeg, a] of OBSTACLES.gates) {
+      const psi = yawDeg * D2R, dx = p[0] - x, dy = p[1] - y;
+      const d = Math.abs(dx * Math.cos(psi) + dy * Math.sin(psi));      // distance along the gate normal
+      if (d > t / 2 + r) continue;
+      const l = Math.abs(-dx * Math.sin(psi) + dy * Math.cos(psi)), z = p[2] - z0, o = a + 2 * t;
+      if (l > o / 2 + r || z > o + r) continue;
+      if (z < -r) { if (z0 > 0 && l < (a + t) / 2 + 0.15 + r && l > (a + t) / 2 - 0.15 - r) return true; continue; }
+      if (l < a / 2 - r && z > t + r && z < o - t - r) continue;         // through the opening
+      return true;
+    }
+    return false;
   }
 
   // Wall hit along axis n (0 = x, 1 = y), sliding axis t; velocity component v[n] points into the wall.

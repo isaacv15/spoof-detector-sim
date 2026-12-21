@@ -146,3 +146,8 @@ Committed as a checkpoint on request while agents were still working; the unit t
 
 ## 20. Calmer themes, drop-down, green on detect (2026-12-21), v20
 - Theme is now a labelled drop-down (#themeSel) in the menu. Each theme is one dark base plus one accent; the per-detector hues and gradients were removed. When a spoof is detected the top bar, status pill and strip turn solid green and stay green until reset or a new spoof (spoofing stays red). 129 layout checks; 21/21.
+
+## 21. Obstacle collision, stick pad fixes, D6 verdict (2026-12-21), v21
+- TF-20: the pilot's drone now crashes into pillars and gate frames (js/quad.js `obstacles` flag, obstacle data in js/config.js); calibration autopilot flights have it off, so the bench is unchanged. Tests C8a-d.
+- TF-49/50: stick pads release keyboard focus; the acro throttle pad is relative to the throttle at touch (no jump). tests/sticks.html S15/S16 updated on purpose; unit-sticks-mode M9a-c.
+- D6 beginner false-alarm excess (~2.4 per 10 min) was sampling noise, no detector change (docs/DECISIONS.md). 21/21.

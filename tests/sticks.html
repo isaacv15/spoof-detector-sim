@@ -76,12 +76,13 @@ try {
   pe('pointermove', r.left + r.width * 0.52, r.top + r.height * 0.49); run(0.02); ok('S12 inside radial dead zone → 0', v.rx === 0 && v.ry === 0);
   pe('pointermove', r.right + 50, r.top - 50); run(0.02); ok('S13 finger outside the pad keeps it, clamps to square', v.rx === 1 && v.ry === 1);
   pe('pointerup', r.right + 50, r.top - 50); run(0.2); ok('S14 touch release springs back, source back to Keyboard', v.rx === 0 && v.ry === 0 && v.src === 'Keyboard');
+  const thr0 = sticks.read(0).ly;
   const pl = $('padL'), rl = pl.getBoundingClientRect();
   pl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 8, pointerType: 'touch', clientX: rl.left + rl.width * 0.25, clientY: rl.top + rl.height * 0.25, bubbles: true, cancelable: true }));
   const yawDz = -(0.5 - STICK.dead) / (1 - STICK.dead);
-  run(0.02); ok(`S15 acro left pad: yaw axial dead zone (${yawDz.toFixed(3)}), throttle raw (0.5)`, near(v.lx, yawDz) && near(v.ly, 0.5));
+  run(0.02); ok(`S15 acro left pad: yaw axial dead zone (${yawDz.toFixed(3)}), throttle unchanged at touch (TF-50: relative, no jump)`, near(v.lx, yawDz) && near(v.ly, thr0));
   pl.dispatchEvent(new PointerEvent('pointerup', { pointerId: 8, pointerType: 'touch', bubbles: true }));
-  run(0.3); ok('S16 acro touch release: throttle holds, yaw springs back', near(v.ly, 0.5) && v.lx === 0);
+  run(0.3); ok('S16 acro touch release: throttle holds, yaw springs back', near(v.ly, thr0) && v.lx === 0);
 
   // Non-flight keys and focus loss
   const ev = new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true });

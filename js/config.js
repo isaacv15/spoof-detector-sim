@@ -70,3 +70,15 @@ export const DETECTORS = [
   { id: 'D8', name: 'Bias EKF',           note: 'Estimates the broadcast offset from position + bearings; alarm on its size' },
   { id: 'D7', name: 'Fused',              note: 'Worst of D3 and D8, each over its own threshold, calibrated together', fuse: ['D3', 'D8'] }
 ];
+
+// Obstacles in sim coordinates (metres). Kept ≥ 100 m from the spawn point (400, 250).
+// Used by the renderer (view3d.js) and by collision in quad.js.
+export const OBSTACLES = {
+  pillars: [   // x, y, w (square side), h
+    [470, 385, 5, 30], [330, 115, 6, 45], [655, 330, 4, 20],
+    [150, 310, 6, 60], [705, 430, 5, 35], [560, 85, 4, 15]
+  ],
+  gates: [     // x, y, bottom z, yaw (deg, gate normal measured from +x CCW), opening (m)
+    [525, 300, 0, 0, 6], [300, 335, 12, 90, 6], [600, 175, 25, 30, 7], [235, 175, 5, -45, 6]
+  ]
+};
