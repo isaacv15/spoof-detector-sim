@@ -130,3 +130,6 @@ Committed as a checkpoint on request while agents were still working; the unit t
 
 ## 16. Detector inspector (2026-12-21), v16
 - js/inspector.js + "Inspect" tab: pick D2-D8, see inputs, expected value, residual, why it is or isn't alarming, strip chart vs threshold, and a Kalman view (prediction, innovation, K, update, 2-sigma ellipses; BiasEKF offset ellipse for D8). Fed only by read-only bank.trace (frame-derived). js/explain.js holds "Explain like I'm 5" and "The math" text for D2-D8 and the KF. tests/inspector.html (23 checks). README D2/D5 rows corrected to match the code. Bench unchanged; 20/20 tests.
+
+## 17. 3-D detection console (2026-12-21), v17
+- js/console3d.js + a 2D/3D toggle: orbit/zoom, receivers, azimuth+elevation bearing rays, tag trail, KF3D and D8 (BiasEKF) estimates with 2-sigma ellipsoids. The true position and tag-to-truth line only appear with "Reveal truth" on. 30 Hz cap, pauses when hidden. tests/console3d.html (16 checks); 21/21 tests.

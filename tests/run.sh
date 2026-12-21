@@ -130,7 +130,7 @@ page() {
 
 title_of() { sed -n 's:.*<title>\(.*\)</title>.*:\1:p' "$TMP/$1.html" | head -1 | sed 's/&amp;/\&/g; s/&lt;/</g; s/&gt;/>/g'; }
 
-PAGES="sticks inspector fpv-e2e input-keys mainflow ui-layout smoke-1440 smoke-2560"; PAGE_PIDS=""
+PAGES="sticks console3d inspector fpv-e2e input-keys mainflow ui-layout smoke-1440 smoke-2560"; PAGE_PIDS=""
 if [ "$BROWSER" = 1 ]; then
   CHROME_BIN=$(find_chrome)
   if [ -z "$CHROME_BIN" ]; then
@@ -152,6 +152,7 @@ if [ "$BROWSER" = 1 ]; then
       echo "server: http://127.0.0.1:$PORT (pid $SERVER_PID)"
       # All four pages run in parallel: Chrome start-up dominates the time of the small pages.
       page sticks     tests/sticks.html                         1440,900  3000  90
+      page console3d  tests/console3d.html                      1440,900  30000 120
       page inspector  tests/inspector.html                      1440,900  30000 120
       page fpv-e2e    tests/fpv-e2e.html                        1440,900  3000  90
       page input-keys tests/input-keys.html                     1440,900  8000  200

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NOT RUN</title>
+<!-- 3-D console test: toggles the console to 3-D, checks receivers, az+el rays, tags, KF3D/D8 ellipsoids, truth only when revealed, 30 Hz limit, orbit/zoom, no geometry growth. Same loader as inspector.html. -->
+<style>#self{font:12px/1.5 monospace;white-space:pre-wrap;margin:0}</style>
+<script>
+window.requestAnimationFrame = () => 0;           // no drawing: the test advances the sim itself
+window.cancelAnimationFrame = () => {};
+(() => {
+  const lines = [], fails = [];
+  let pass = 0;
+  const check = (name, ok, detail = '') => {
+    if (ok) pass++; else fails.push(name);
+    lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  (' + detail + ')' : ''}`);
+  };
+  const info = t => lines.push('     ' + t);
+  const errors = [];
+  addEventListener('error', e => errors.push('error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno));
+  addEventListener('unhandledrejection', e => errors.push('unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
+  const report = () => {
+    if (errors.length) fails.push(...errors);
+    const pre = document.getElementById('self') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'self' }));
+    pre.textContent = lines.join('\n') + (errors.length ? '\n' + errors.join('\n') : '');
+    document.title = fails.length ? `FAIL (${fails.length}): ${fails.join('; ')}` : `ALL PASS console3d: ${pass} checks`;
+  };
+
+  async function load() {
+    const base = new URL('../index.html', location.href);
+    const res = await fetch(base, { cache: 'no-store' });
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const abs = (el, attr) => { if (el.hasAttribute(attr)) el.setAttribute(attr, new URL(el.getAttribute(attr), base).href); };
+    doc.querySelectorAll('[href]').forEach(el => abs(el, 'href'));
+    doc.querySelectorAll('[src]').forEach(el => abs(el, 'src'));
+    const scripts = [...doc.querySelectorAll('script')];
+    scripts.forEach(s => s.remove());
+    document.body.innerHTML = doc.body.innerHTML + '<pre id="self"></pre>';
+    for (const s of scripts) {
+      const n = document.createElement('script');
+      for (const a of s.attributes) n.setAttribute(a.name, a.value);
+      n.textContent = s.textContent;
+      document.body.appendChild(n);
+    }
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const NEUTRAL = { lx: 0, ly: 0, rx: 0, ry: 0, src: 'test' };
+  const DT = 1 / 60;
+
+  async function run() {
+    for (let i = 0; i < 600 && !(window.__sdb && window.__sdb.h); i++) await sleep(50);
+    const A = window.__sdb;
+    if (!A || !A.h) { fails.push('app did not start'); return; }
+    const $ = s => document.querySelector(s);
+    A.seed(7); A.S.drone.reset(400, 250, 30); for (let k = 0; k < 30; k++) A.advance(DT, NEUTRAL); A.resetTrack(true);
+    for (let k = 0; k < 60 * 12; k++) A.advance(DT, NEUTRAL);
+    check('2-D console shown by default', $('#console').style.display !== 'none' && !A.c3);
+    $('#c3dBtn').click();
+    check('toggle creates 3-D console', !!A.c3 && $('#c3dBtn').getAttribute('aria-pressed') === 'true' && $('#console').style.display === 'none');
+    const c = A.c3; if (!c) return;
+    let t = 1e6;
+    check('renders a frame', A.feed3d(t, A.S.drone.state()) === true && c.frames === 1);
+    check('rate limited to 30 Hz', A.feed3d(t + 10, A.S.drone.state()) === false && c.frames === 1);
+    check('renders again after 34 ms', A.feed3d(t + 40, A.S.drone.state()) === true);
+    check('receivers drawn', c.rxs.length >= 2, 'n=' + c.rxs.length);
+    check('bearing rays (az+el) drawn', c.rayGeo.drawRange.count >= 4, 'count=' + c.rayGeo.drawRange.count);
+    check('tags drawn', c.tagGeo.drawRange.count >= 1, 'n=' + c.tagGeo.drawRange.count);
+    check('KF3D ellipsoid shown', c.kfE.visible && c.kfE.scale.x > 0.5);
+    check('D8 real position shown', c.d8M.visible && c.d8E.visible);
+    check('truth hidden when not revealed', !c.truthM.visible && !c.tl.visible);
+    $('#reveal').checked = true; t += 100; A.feed3d(t, A.S.drone.state());
+    check('truth shown when revealed', c.truthM.visible && c.tl.visible);
+    $('#reveal').checked = false; t += 100; A.feed3d(t, A.S.drone.state());
+    check('truth hidden again', !c.truthM.visible && !c.tl.visible);
+    const d0 = c.sph.d, az0 = c.sph.az; c.zoom(0.5); c.orbit(0.3, 0.1);
+    check('zoom and orbit move the camera', c.sph.d < d0 && c.sph.az !== az0);
+    const gl = c.r.info.memory; const g0 = gl.geometries;
+    for (let i = 0; i < 40; i++) { t += 100; A.advance(DT * 6, NEUTRAL); A.feed3d(t, A.S.drone.state()); }
+    check('tag trail grows with packets', c.tagGeo.drawRange.count >= 5, 'n=' + c.tagGeo.drawRange.count);
+    check('no geometry growth', c.r.info.memory.geometries === g0, g0 + ' -> ' + c.r.info.memory.geometries);
+    $('#c3dBtn').click();
+    check('toggle back to 2-D', $('#console').style.display !== 'none' && $('#c3dBtn').getAttribute('aria-pressed') === 'false' && A.feed3d(t + 500, A.S.drone.state()) === false);
+    const flat = JSON.stringify(c.tagArr.slice(0, 6));
+    check('no truth in tag buffer', !flat.includes('"truth"'));
+  }
+
+  addEventListener('DOMContentLoaded', () => load().then(run).catch(e => errors.push('test: ' + (e.stack || e.message))).finally(report));
+})();
+</script>
+</head>
+<body></body>
+</html>

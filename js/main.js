@@ -16,6 +16,7 @@ import { View, drawPilot, drawConsole } from './render.js';
 import { initLayout } from './layout.js';
 import { perf } from './perf.js';
 import { Inspector } from './inspector.js';
+import { Console3D } from './console3d.js';
 
 const $ = id => document.getElementById(id);
 // DOM writes only when the value changes: setting the same text still replaces the text node and makes
@@ -95,6 +96,7 @@ const detOpts = () => ({ bearingSigDeg: opts.bearingSigDeg, rate: opts.rate });
 
 function resetTrack(clearCounts) {
   S.bank = new DetectorBank(h, detOpts());
+  if (c3) c3.clearTrack();
   S.prevAl = {}; S.held = {}; S.onsetAl = {}; S.first = {}; S.reports = []; S.est = []; S.lastFrame = null; S.stats = null;
   if (clearCounts) { S.fa = {}; S.honestT = 0; }
   if (S.atk) { S.atk = null; syncSpoofBtn(); }
@@ -305,6 +307,30 @@ try { const q = localStorage.getItem(QKEY); if (QUALITY[q]) quality = q; } catch
 let pv = null, pv2d = null;
 try { pv = new View3D($('pilot'), quality); } catch (err) { pv2d = new View($('pilot')); }
 const cv = new View($('console'), quality === 'low' ? 1 : 2);
+let c3 = null, c3Fail = false;          // 3-D console, created on first use (own WebGL canvas)
+function set3d(on) {
+  const b = $('c3dBtn'), c2 = $('console');
+  if (on && !c3 && !c3Fail) {
+    const cn = document.createElement('canvas'); cn.id = 'console3d'; cn.setAttribute('role', 'img');
+    cn.setAttribute('aria-label', '3-D detection console: receivers, bearing rays, tags, Kalman estimates');
+    $('cvbox').appendChild(cn);
+    try { c3 = new Console3D(cn, { center: [CFG.world.w / 2, CFG.world.h / 2, 30], size: CFG.world.w }); } catch (e) { cn.remove(); c3Fail = true; }
+  }
+  const act = on && !!c3; b.setAttribute('aria-pressed', act ? 'true' : 'false');
+  c2.style.display = act ? 'none' : ''; if (c3) c3.canvas.style.display = act ? '' : 'none';
+  consoleDirty = true;
+}
+function feed3d(now, st) {            // frame-derived data only; truth passes only while "Reveal truth" is on
+  if (!c3 || $('c3dBtn').getAttribute('aria-pressed') !== 'true') return false;
+  const e = S.bank.ekf, tr = S.bank.trace, k = S.bank.kf;
+  return c3.update(now, {
+    frame: S.lastFrame, receivers: CFG.receivers,
+    kf: k.ready ? { pos: k.pos(), sig: k.sigPos() } : null,
+    d8: e && e.ready && tr && tr.d8 ? { p: tr.d8.p, sig: [Math.sqrt(e.P[0][0]), Math.sqrt(e.P[1][1]), Math.sqrt(e.P[2][2])] } : null,
+    truth: REVEAL.checked && st ? st.p : null
+  });
+}
+$('c3dBtn').addEventListener('click', () => set3d($('c3dBtn').getAttribute('aria-pressed') !== 'true'));
 let consoleDirty = true;                 // console redraws only when a packet arrives, the size changes, or truth is shown
 perf.attach(document.querySelector('.cv.fpv'), () => {
   if (pv) return pv.info();
@@ -398,7 +424,8 @@ function loop(now) {
   // The console shows only received packets, so it changes when one arrives (or on resize, or while
   // the moving truth marker is shown). Redrawing it every frame was 30× more work than needed at 2 Hz.
   const truth = REVEAL.checked;
-  if (cv.resize() || consoleDirty || truth || truth !== S.truthShown) {
+  if (c3 && $('c3dBtn').getAttribute('aria-pressed') === 'true') feed3d(now, st);
+  else if (cv.resize() || consoleDirty || truth || truth !== S.truthShown) {
     consoleDirty = false; S.truthShown = truth;
     drawConsole(cv, {
       frame: S.lastFrame, reports: S.reports, est: S.est,
@@ -533,7 +560,7 @@ log('Calibrated. W climbs, arrows move, M switches to FPV mode.');
 // Test hook for tests/mainflow.html: live state plus the actions that page drives (advance replaces the
 // frame loop there, seed makes a run repeatable). The app itself never uses it.
 window.__sdb = {
-  S, rec, opts, insp, advance, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts, setMode,
+  S, rec, opts, insp, advance, feed3d, set3d, get c3() { return c3; }, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts, setMode,
   get h() { return h; }, get hm() { return hm; }, get honestCol() { return honestCol; }, seed: s => { rng = makeRng(s); }
 };
 requestAnimationFrame(loop);

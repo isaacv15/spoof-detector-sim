@@ -63,7 +63,7 @@
       <!-- Detection console: a movable panel. layout.js docks it (Pilot preset) or keeps it here beside the pilot view. -->
       <section class="panel view cpanel" data-panel="console">
         <header class="ph"><b>Detection console</b><span class="vr"><label class="ck mini"><input type="checkbox" id="reveal"> Reveal truth</label><span class="chip" id="cstat" role="status" aria-live="polite" aria-atomic="true">Waiting for packets</span></span></header>
-        <div class="cv"><canvas id="console" role="img" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
+        <div class="cv" id="cvbox"><button type="button" id="c3dBtn" aria-pressed="false" title="Switch the console between the 2-D map and a 3-D view (drag to orbit, wheel to zoom)">3D</button><canvas id="console" role="img" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
         <div class="legend"><span class="sw tag"></span>Received tags <span class="sw est"></span>Kalman estimate, 3σ <span class="sw ray"></span>Signal bearings</div>
       </section>
     </div>
