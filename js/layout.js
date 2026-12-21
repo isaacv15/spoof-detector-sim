@@ -34,8 +34,8 @@ export function initLayout($) {
     theme = n;
     body.dataset.theme = n;
     store(THEME_KEY, n);
-    const el = document.getElementById('themeName');
-    if (el) el.textContent = THEMES[n];
+    const el = document.getElementById('themeSel');
+    if (el) el.value = n;
   }
   setTheme(theme);
 
@@ -83,7 +83,7 @@ export function initLayout($) {
   const keysDlg = () => { setMenu(false); openDialog(keys); };
 
   $('layoutBtn').addEventListener('click', cycle);
-  $('themeBtn').addEventListener('click', () => { const k = Object.keys(THEMES); setTheme(k[(k.indexOf(theme) + 1) % k.length]); });
+  $('themeSel').addEventListener('change', e => setTheme(e.target.value));
   menuBtn.addEventListener('click', () => setMenu(menu.hidden));
   for (const p of document.querySelectorAll('.pick')) p.addEventListener('click', () => { set(p.dataset.pick); setMenu(false); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== menuBtn) setMenu(false); });

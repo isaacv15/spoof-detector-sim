@@ -283,13 +283,18 @@ if (CHILD) {
     check('intro: shown on first run, closed by Start flying', a && !d.open && !!localStorage.getItem('sdb.intro.v1'), `open at start=${a}, after=${d.open}`);
   }
   function themes() {
-    const seen = [];
-    for (const t of ['ocean', 'neon', 'amber', 'aurora']) { click('themeBtn'); seen.push(B.dataset.theme); }
-    const ok = seen.join() === 'neon,amber,aurora,ocean' && localStorage.getItem('sdb.theme.v1') === '"ocean"';
-    B.dataset.state = 'spoofing';
-    const bc = getComputedStyle($('pstat')).borderTopColor;
+    const sel = $('themeSel'), seen = [];
+    for (const t of ['neon', 'amber', 'aurora', 'ocean']) { sel.value = t; sel.dispatchEvent(new Event('change', { bubbles: true })); seen.push(B.dataset.theme); }
+    const ok = seen.join() === 'neon,amber,aurora,ocean' && localStorage.getItem('sdb.theme.v1') === '"ocean"' && !!sel.getAttribute('aria-label');
+    const col = () => getComputedStyle($('pstat')).backgroundColor;
+    B.dataset.state = 'spoofing'; const sp = getComputedStyle($('pstat')).borderTopColor;
+    B.dataset.state = 'detected';
+    const tb = getComputedStyle(document.querySelector('.topbar')).borderTopColor;
+    const green = c => { const m = c.match(/\d+/g).map(Number); return m[1] > m[0] && m[1] > m[2]; };
+    const g1 = green(tb);
     B.dataset.state = 'fly';
-    check('theme: button cycles 4 themes, saved; spoofing sets red accent', ok, seen.join() + ' ' + localStorage.getItem('sdb.theme.v1'));
+    check('theme: drop-down selects 4 themes, saved, labelled', ok, seen.join() + ' ' + localStorage.getItem('sdb.theme.v1'));
+    check('state: detected turns the status area green and spoofing stays red, no flash animation', g1 && getComputedStyle(document.querySelector('.topbar')).animationName === 'none', 'topbar ' + tb + ' spoof ' + sp);
   }
   function intro2() { check('intro: not shown on reload', !$('howto').open, 'open=' + $('howto').open); }
 

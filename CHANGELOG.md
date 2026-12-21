@@ -143,3 +143,6 @@ Committed as a checkpoint on request while agents were still working; the unit t
 
 ## 19. Themes and red spoof state (2026-12-21), v19
 - Four themes (ocean default, neon, amber, aurora) as token sets in css/tokens.css, cycled by "Theme" in the menu and saved (sdb.theme.v1); each detector D2-D8 has its own hue. While a spoof is live (data-state "spoofing") the accent turns red (top bar glow, pulsing pill, strip tint, red Start spoof); "detected" flashes green then amber. Alarm colours do not change with the theme. Contrast is only checked on the default theme. 21/21.
+
+## 20. Calmer themes, drop-down, green on detect (2026-12-21), v20
+- Theme is now a labelled drop-down (#themeSel) in the menu. Each theme is one dark base plus one accent; the per-detector hues and gradients were removed. When a spoof is detected the top bar, status pill and strip turn solid green and stay green until reset or a new spoof (spoofing stays red). 129 layout checks; 21/21.

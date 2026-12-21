@@ -11,8 +11,8 @@
   --font-mono:"IBM Plex Mono",ui-monospace,monospace;
   /* ui colour */
   --bg:#0a1220;--surface:#101b2e;--surface-2:#192741;--line:#27395a;--ink:#e8eef8;--mute:#93a4c0;
-  --accent:#2ee6d6;--accent-ink:#04141a;--accent-2:#6b7cff;--grad:linear-gradient(90deg,#2ee6d6,#6b7cff);
-  --d2:#2ee6d6;--d3:#6b7cff;--d4:#4fc3f7;--d5:#a78bfa;--d6:#5eead4;--d7:#7dd3fc;--d8:#c4b5fd;
+  --accent:#2ee6d6;--accent-ink:#04141a;
+  --ok:#2fd070;--ok-ink:#03140a;
   --spoof:#ff5c6c;
   --warn:#f0b44c;--alarm:#ff5148;
   /* data colour (canvas legends, pad dot) */
@@ -28,14 +28,12 @@
 }
 body[data-quality=low]{--glass:var(--surface);--blur:none}
 /* themes: body[data-theme]; red/amber alarm colours (--warn, --alarm, --spoof) never change */
+/* one dark base + one accent + neutrals per theme */
 body[data-theme=neon]{--bg:#0b0a1a;--surface:#141330;--surface-2:#1d1b44;--line:#35306b;--ink:#efecff;--mute:#a49fd0;
-  --accent:#ff4fd8;--accent-ink:#1a0516;--accent-2:#38e8ff;--grad:linear-gradient(90deg,#ff4fd8,#38e8ff);
-  --d2:#ff4fd8;--d3:#38e8ff;--d4:#b8ff4f;--d5:#ffd23f;--d6:#9d7bff;--d7:#4fffb0;--d8:#ff9a5c;--data-est:#38e8ff}
+  --accent:#ff4fd8;--accent-ink:#1a0516;--data-est:#38e8ff}
 body[data-theme=amber]{--bg:#12100d;--surface:#1c1914;--surface-2:#27231b;--line:#3d3729;--ink:#f3ede2;--mute:#b0a692;
-  --accent:#ffb020;--accent-ink:#1a1100;--accent-2:#2cc4b0;--grad:linear-gradient(90deg,#ffb020,#2cc4b0);
-  --d2:#ffb020;--d3:#2cc4b0;--d4:#e8d36a;--d5:#e58c5a;--d6:#7fd6c8;--d7:#d9a86c;--d8:#9ad16f;--data-est:#2cc4b0}
+  --accent:#ffb020;--accent-ink:#1a1100;--data-est:#2cc4b0}
 body[data-theme=aurora]{--bg:#0a1613;--surface:#102420;--surface-2:#173430;--line:#25493f;--ink:#e6f5ef;--mute:#8fb0a4;
-  --accent:#5df2b0;--accent-ink:#04180f;--accent-2:#4aa3ff;--grad:linear-gradient(90deg,#5df2b0,#4aa3ff);
-  --d2:#5df2b0;--d3:#4aa3ff;--d4:#9be86a;--d5:#7de3ff;--d6:#b79bff;--d7:#3fd8c8;--d8:#8fd0ff;--data-est:#4aa3ff}
-/* spoof state: whole accent goes red; detected flashes then settles */
-body[data-state=spoofing]{--accent:var(--spoof);--accent-ink:#1a0608;--grad:linear-gradient(90deg,#ff5c6c,#ff8a5c)}
+  --accent:#5df2b0;--accent-ink:#04180f;--data-est:#4aa3ff}
+/* spoof state: accent goes red while spoofing; green (--ok) is applied in style.css once detected */
+body[data-state=spoofing]{--accent:var(--spoof);--accent-ink:#1a0608}

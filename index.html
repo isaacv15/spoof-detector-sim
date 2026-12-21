@@ -24,7 +24,8 @@
     <button class="pick" role="menuitemradio" data-pick="mission" aria-checked="true">Mission control</button>
     <button class="pick" role="menuitemradio" data-pick="cinematic" aria-checked="false">Cinematic</button>
     <button class="pick" role="menuitemradio" data-pick="split" aria-checked="false">Split telemetry</button>
-    <button id="themeBtn" type="button" role="menuitem" title="Cycle colour theme: ocean, neon, amber, aurora">Theme: <span id="themeName">Ocean</span></button>
+    <label class="sel" title="Colour theme"><span>Theme</span>
+      <select id="themeSel" aria-label="Colour theme"><option value="ocean">Ocean</option><option value="neon">Neon</option><option value="amber">Amber</option><option value="aurora">Aurora</option></select></label>
     <button id="saveLayout" type="button" role="menuitem" title="Remember the current layout and panel on your next visit">Save as default view</button>
     <label class="sel" title="3-D render quality: pixel density, antialiasing, trees (Q cycles)"><span>Render quality</span>
       <select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></label>

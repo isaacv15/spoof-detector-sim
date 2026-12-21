@@ -151,3 +151,4 @@ results page for the LinkedIn post.
 - 2026-12-21: v17 3-D detection console; 21/21.
 - 2026-12-21: v18 UI redesign: three layouts (mission/cinematic/split), tokens, top bar, race lanes, drawers; 21/21.
 - 2026-12-21: v19 four themes + red spoof state; 21/21.
+- 2026-12-21: v20 theme drop-down, single-accent themes, solid green on detect; 21/21.
