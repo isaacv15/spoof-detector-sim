@@ -1,4 +1,4 @@
-Current phase: 2 (detection redesign wiring; phase 1 perf/graphics partly done)
+Current phase: 3 done (v16 inspector, v17 console); bug fixes in progress, then phase 1 graphics
 # HANDOFF (active state: overwrite, never append, max 60 lines)
 Updated 2026-12-21. Last push: 2f31aaa (tag v14). Next version: v15.
 
@@ -7,8 +7,10 @@ A drone-spoofing sim for a portfolio/LinkedIn demo: fly a drone (beginner or FPV
 Done in v14: detection redesign (D1 out, 3-D KF, D5 cap/reset, D6 GLR, D8 bias EKF, per-mode calibration + CIs), main.js flight fixes, input fixes, layout fixes. 19/19 tests.
 Current phase: wire per-mode calibration into main.js, elevation angles, docs; then Phase 3 (inspector, 3-D console) and Phase 4 (ideas wave).
 
-## Uncommitted work on disk
-- none at the time of writing (agents launched after this note edit their own files; check `git status`).
+## Uncommitted work on disk (agents PAUSED by the user; full suite NOT yet run on it)
+- TF-49/50 fix: js/sticks.js (pad blur, relative acro throttle), tests/unit-sticks-mode.mjs M9a-c (unit tests pass under jsc). Needs input-keys/sticks page tests.
+- TF-20 obstacle collision: js/config.js (OBSTACLES data), js/view3d.js (re-export), js/quad.js (_hitObstacle), tests/unit-quad-crash.mjs C8a-d (unverified; check bench unchanged, C8c/C8d geometry).
+- docs/DECISIONS.md: partial architect analysis of beginner D6 FA (~2.4x). Leaning: calibration sampling noise. Deciding test T1 not run: apply FPV/pooled D6 threshold to the beginner held-out streams (tests/unit-calibrate.mjs C5). Possible small fix: rho2 clamp in js/detectors.js bearingGLR.
 
 ## Open bugs (file:line)
 - main.js still mode-blind: calibration uses thresholdsFrom (flat h) and the 2-D genAutoTraj(7,30), main.js:~58-77. Use thresholdsByMode/hFor + genHonestSet(7,30) (js/autopilot3d.js); re-pick h and resetTrack(true) on mode change.
