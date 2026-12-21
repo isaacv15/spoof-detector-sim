@@ -82,3 +82,13 @@
   .hud b{font-size:12.5px}
   .stick .lbl{font-size:9.5px}
 }
+
+/* ---------- frame-time overlay (F), js/perf.js ---------- */
+.perf{position:absolute;top:var(--edge);left:var(--edge);z-index:4;pointer-events:none;white-space:pre;
+  font:500 11px/1.45 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;color:var(--ink);
+  background:rgba(10,14,16,.78);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+/* Low quality: no backdrop blur behind the stick pads (it re-blurs the 3-D view under them every frame) */
+.cv.fpv.q-low .pad{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:rgba(15,20,23,.62)}
+/* Calibration & display: gamepad mapping and render quality share one row */
+.controls .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.controls .pair .sel{grid-template-columns:auto minmax(0,1fr);gap:6px}

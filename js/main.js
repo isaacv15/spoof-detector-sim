@@ -3,7 +3,7 @@ import { CFG, DETECTORS, DEFAULTS } from './config.js';
 import { makeRng } from './rng.js';
 import { Quad } from './quad.js';
 import { Sticks } from './sticks.js';
-import { View3D } from './view3d.js';
+import { View3D, QUALITY } from './view3d.js';
 import { ATTACKS, makeAttack } from './attacks.js';
 import { makeFrame } from './broadcast.js';
 import { DetectorBank } from './detectors.js';
@@ -12,8 +12,14 @@ import { collectHonest, thresholdsFrom } from './calibrate.js';
 import { runBench, BENCH_TYPES } from './benchmark.js';
 import { View, drawPilot, drawConsole } from './render.js';
 import { initLayout } from './layout.js';
+import { perf } from './perf.js';
 
 const $ = id => document.getElementById(id);
+// DOM writes only when the value changes: setting the same text still replaces the text node and makes
+// the browser redo style and layout for it.
+const setText = (el, s) => { s = String(s); if (el._t !== s) { el._t = s; el.textContent = s; } };
+const setClass = (el, s) => { if (el._c !== s) { el._c = s; el.className = s; } };
+const setWidth = (el, s) => { if (el._w !== s) { el._w = s; el.style.width = s; } };
 const opts = { ...DEFAULTS };
 const rng = makeRng((Date.now() % 1e9) | 0);
 const rec = new Recorder();
@@ -66,6 +72,7 @@ function resetTrack(clearCounts) {
   S.prevAl = {}; S.first = {}; S.reports = []; S.est = []; S.lastFrame = null; S.stats = null;
   if (clearCounts) { S.fa = {}; S.honestT = 0; }
   if (S.atk) { S.atk = null; syncSpoofBtn(); }
+  consoleDirty = true;
   updateBoard();
 }
 
@@ -122,12 +129,13 @@ function onPacket() {
   if (rng() < CFG.dropProb) return;                      // packet missed by the receivers
   const f = makeFrame(rng, S.t, S.seq, tr, a, opts);
   S.lastFrame = f;
+  consoleDirty = true;
   S.reports.push(f.pos); if (S.reports.length > 80) S.reports.shift();
 
   // ---- truth firewall: the detector bank only ever receives the frame ----
   const s = S.bank.process(f);
   if (S.bank.kf.ready) { S.est.push(S.bank.kf.pos()); if (S.est.length > 80) S.est.shift(); }
-  if (!s) { updateBoard(); return; }
+  if (!s) { boardDirty = true; return; }
   S.stats = s;
 
   const spoofOn = !!(S.atk && ATTACKS[S.atk.type].spoof);
@@ -143,10 +151,12 @@ function onPacket() {
     }
     S.prevAl[d.id] = al;
   }
-  updateBoard();
+  boardDirty = true;
 }
 
 // ---------- scoreboard ----------
+// Packets only mark the board dirty; the frame loop redraws it once, with the other DOM writes.
+let boardDirty = false;
 function buildBoard() {
   $('board').tBodies[0].innerHTML = DETECTORS.map(d => `<tr>
     <td title="${d.note}"><b>${d.id}</b>${d.name}</td>
@@ -162,31 +172,32 @@ function updateBoard() {
   for (const d of DETECTORS) {
     const r = S.stats ? S.stats[d.id] / h[d.id] : 0;
     const bar = $('b-' + d.id);
-    bar.style.width = Math.min(100, r / 1.5 * 100).toFixed(1) + '%';
-    bar.classList.toggle('hot', r >= 1);
+    setWidth(bar, Math.min(100, r / 1.5 * 100).toFixed(1) + '%');
+    if ((bar._hot = r >= 1) !== bar.classList.contains('hot')) bar.classList.toggle('hot', bar._hot);
     const chip = $('s-' + d.id);
-    chip.textContent = r >= 1 ? 'Alarm' : r >= 0.6 ? 'Rising' : 'Clear';
-    chip.className = 'chip' + (r >= 1 ? ' alarm' : r >= 0.6 ? ' warn' : '');
+    setText(chip, r >= 1 ? 'Alarm' : r >= 0.6 ? 'Rising' : 'Clear');
+    setClass(chip, 'chip' + (r >= 1 ? ' alarm' : r >= 0.6 ? ' warn' : ''));
     const f = S.first[d.id];
-    $('d-' + d.id).textContent = f !== undefined ? f.toFixed(1) + ' s' : spoofOn ? '…' : S.lastRace ? S.lastRace[d.id] : '–';
-    $('f-' + d.id).textContent = S.fa[d.id] || 0;
+    setText($('d-' + d.id), f !== undefined ? f.toFixed(1) + ' s' : spoofOn ? '…' : S.lastRace ? S.lastRace[d.id] : '–');
+    setText($('f-' + d.id), S.fa[d.id] || 0);
   }
-  $('boardnote').textContent = `Honest flight this track: ${(S.honestT / 60).toFixed(1)} min. Every threshold targets ${fmtFA()}. The white tick on each bar is the alarm line.`;
+  setText($('boardnote'), `Honest flight this track: ${(S.honestT / 60).toFixed(1)} min. Every threshold targets ${fmtFA()}. The white tick on each bar is the alarm line.`);
 }
 
 function updateChips() {
   const p = $('pstat');
   if (S.atk) {
     const sp = ATTACKS[S.atk.type].spoof;
-    p.textContent = `${sp ? 'Spoofing' : 'Honest glitch'}: ${ATTACKS[S.atk.type].name} · ${(S.t - S.tOn).toFixed(1)} s`;
-    p.className = 'chip on';
-  } else { p.textContent = 'Broadcast honest'; p.className = 'chip'; }
+    setText(p, `${sp ? 'Spoofing' : 'Honest glitch'}: ${ATTACKS[S.atk.type].name} · ${(S.t - S.tOn).toFixed(1)} s`);
+    setClass(p, 'chip on');
+  } else { setText(p, 'Broadcast honest'); setClass(p, 'chip'); }
   const c = $('cstat');
-  if (!S.stats) { c.textContent = S.lastFrame ? 'Acquiring track' : 'Waiting for packets'; c.className = 'chip'; return; }
-  const n = DETECTORS.filter(d => S.stats[d.id] > h[d.id]).length;
-  if (S.stats.D7 > h.D7) { c.textContent = `Spoof suspected · ${n} of 7 alarming`; c.className = 'chip alarm'; }
-  else if (n) { c.textContent = `${n} of 7 alarming`; c.className = 'chip warn'; }
-  else { c.textContent = 'Track consistent'; c.className = 'chip'; }
+  if (!S.stats) { setText(c, S.lastFrame ? 'Acquiring track' : 'Waiting for packets'); setClass(c, 'chip'); return; }
+  let n = 0;
+  for (const d of DETECTORS) if (S.stats[d.id] > h[d.id]) n++;
+  if (S.stats.D7 > h.D7) { setText(c, `Spoof suspected · ${n} of 7 alarming`); setClass(c, 'chip alarm'); }
+  else if (n) { setText(c, `${n} of 7 alarming`); setClass(c, 'chip warn'); }
+  else { setText(c, 'Track consistent'); setClass(c, 'chip'); }
 }
 
 // ---------- game loop ----------
@@ -197,7 +208,7 @@ const MODE_CAM = { beginner: 'chase', acro: 'fpv' };
 
 function setMode(m) {
   S.mode = m;
-  sticks.setMode(m);
+  sticks.setMode(m, { airborne: !S.drone.onGround });
   setCam(MODE_CAM[m]);
   document.querySelectorAll('.fm').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m ? 'true' : 'false'));
   const badge = $('hudMode');
@@ -224,39 +235,74 @@ const sticks = new Sticks({
     if (e.code === 'KeyM') { setMode(S.mode === 'acro' ? 'beginner' : 'acro'); return true; }
     if (e.code === 'KeyC') { setCam(S.cam === 'fpv' ? 'chase' : 'fpv'); return true; }
     if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') { respawn(); return true; }
+    if (e.code === 'KeyF') { perf.toggle(); return true; }
+    if (e.code === 'KeyQ') { const k = Object.keys(QUALITY); setQuality(k[(k.indexOf(quality) + 1) % k.length]); log(`Quality: ${QUALITY[quality].name}`); return true; }
     return false;
   }
 });
+// Render quality (low / med / high, see QUALITY in view3d.js), remembered between visits.
+const QKEY = 'sdb.quality.v1';
+let quality = 'med';
+try { const q = localStorage.getItem(QKEY); if (QUALITY[q]) quality = q; } catch { /* private mode */ }
+
 // 3D pilot view; if WebGL is unavailable, fall back to the 2-D top-down pilot view.
 let pv = null, pv2d = null;
-try { pv = new View3D($('pilot')); } catch (err) { pv2d = new View($('pilot')); }
-const cv = new View($('console'));
+try { pv = new View3D($('pilot'), quality); } catch (err) { pv2d = new View($('pilot')); }
+const cv = new View($('console'), quality === 'low' ? 1 : 2);
+let consoleDirty = true;                 // console redraws only when a packet arrives, the size changes, or truth is shown
+perf.attach(document.querySelector('.cv.fpv'), () => {
+  if (pv) return pv.info();
+  const c = $('pilot');
+  return `2-D view ${c.width}×${c.height} = ${(c.width * c.height / 1e6).toFixed(2)} MP`;
+});
+
+function setQuality(q) {
+  if (!QUALITY[q]) return;
+  quality = q;
+  try { localStorage.setItem(QKEY, q); } catch { /* private mode */ }
+  $('quality').value = q;
+  document.querySelector('.cv.fpv').classList.toggle('q-low', q === 'low');
+  cv.dprCap = q === 'low' ? 1 : 2;
+  if (!pv) return;
+  if (QUALITY[q].aa === pv.aa) { pv.setQuality(q); return; }
+  // Antialiasing is fixed when a WebGL context is made, and a canvas keeps its first context,
+  // so swap in a fresh canvas and rebuild the 3-D view on it.
+  const old = $('pilot'), fresh = old.cloneNode(false);
+  pv.dispose();
+  old.replaceWith(fresh);
+  try { pv = new View3D(fresh, q); } catch (err) { pv = null; pv2d = new View(fresh); }
+}
 let last = performance.now(), acc = 0;
+const TAG = [0, 0, 0], REVEAL = $('reveal'), CALMINE = $('calMine');
 
 // HUD (pilot-side display, ~10 Hz)
 function updateHud(st) {
   const hdg = ((90 - st.yaw * 180 / Math.PI) % 360 + 360) % 360;      // compass: 0 = north, clockwise
-  $('hudHdg').textContent = String(Math.round(hdg) % 360).padStart(3, '0');
+  setText($('hudHdg'), String(Math.round(hdg) % 360).padStart(3, '0'));
   const t = Math.floor(S.flightT);
-  $('hudTime').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-  $('hudAlt').textContent = st.p[2].toFixed(1);
-  $('hudSpd').textContent = Math.round(st.speed * 3.6);
-  $('hudThr').textContent = Math.round(st.throttle * 100);
-  $('hudThrBar').style.width = (st.throttle * 100).toFixed(0) + '%';
+  setText($('hudTime'), `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
+  setText($('hudAlt'), st.p[2].toFixed(1));
+  setText($('hudSpd'), Math.round(st.speed * 3.6));
+  setText($('hudThr'), Math.round(st.throttle * 100));
+  setWidth($('hudThrBar'), (st.throttle * 100).toFixed(0) + '%');
   const state = st.crashed ? 'crashed' : (!st.onGround || st.throttle > 0.05) ? 'armed' : '';
   const se = $('hudState');
-  se.textContent = state === 'crashed' ? 'CRASHED' : state === 'armed' ? 'ARMED' : 'DISARMED';
-  se.className = 'hud-state' + (state ? ' ' + state : '');
+  setText(se, state === 'crashed' ? 'CRASHED' : state === 'armed' ? 'ARMED' : 'DISARMED');
+  setClass(se, 'hud-state' + (state ? ' ' + state : ''));
   const msg = $('hudMsg');
-  msg.textContent = st.crashed ? 'CRASHED · respawning (Enter)' : '';
-  msg.className = 'hud-msg' + (st.crashed ? ' alarm' : '');
+  setText(msg, st.crashed ? 'CRASHED · respawning (Enter)' : '');
+  setClass(msg, 'hud-msg' + (st.crashed ? ' alarm' : ''));
 }
 
+// Frame timing for the perf overlay (F): lap(k) adds the time since the previous lap to section k.
+let lapT = 0;
+const lap = k => { const t = performance.now(); perf.add(k, t - lapT); lapT = t; };
+
 function loop(now) {
+  lapT = performance.now();
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now; acc += dt;
   const cmd = sticks.read(dt);
-  sticks.show();
   S.src = cmd.src;
   while (acc >= CFG.physDt) {
     S.drone.step(cmd, S.mode, CFG.physDt);
@@ -279,19 +325,35 @@ function loop(now) {
   if (S.trailAcc > 0.05) { S.trailAcc = 0; S.trail.push(st.p); if (S.trail.length > 300) S.trail.shift(); }
 
   // Tag = where the broadcast says the drone is (horizontal); drawn at the drone's height.
-  const tag = S.lastFrame ? [S.lastFrame.pos[0], S.lastFrame.pos[1], st.p[2]] : null;
+  let tag = null;
+  if (S.lastFrame) { tag = TAG; tag[0] = S.lastFrame.pos[0]; tag[1] = S.lastFrame.pos[1]; tag[2] = st.p[2]; }
+  lap('phys');
   if (pv) pv.render({ R: st.R, p: st.p, v: st.v, camera: S.cam, tag, receivers: CFG.receivers, mode: S.mode });
   else drawPilot(pv2d, { p: st.p, yaw: st.yaw, trail: S.trail, tag: S.lastFrame && S.lastFrame.pos, speed, src: S.src });
+  lap('r3d');
+  // The console shows only received packets, so it changes when one arrives (or on resize, or while
+  // the moving truth marker is shown). Redrawing it every frame was 30× more work than needed at 2 Hz.
+  const truth = REVEAL.checked;
+  if (cv.resize() || consoleDirty || truth || truth !== S.truthShown) {
+    consoleDirty = false; S.truthShown = truth;
+    drawConsole(cv, {
+      frame: S.lastFrame, reports: S.reports, est: S.est,
+      kf: S.bank.kf.ready ? { pos: S.bank.kf.pos(), sig: S.bank.kf.sigPos() } : null,
+      truth: truth ? st.p : null,
+      alarm: S.stats && S.stats.D7 > h.D7
+    });
+  }
+  lap('r2d');
+  // DOM writes last, after all drawing, and only where something changed.
+  sticks.show();
   S.hudAcc += dt;
   if (S.hudAcc > 0.1) { S.hudAcc = 0; updateHud(st); }
-  drawConsole(cv, {
-    frame: S.lastFrame, reports: S.reports, est: S.est,
-    kf: S.bank.kf.ready ? { pos: S.bank.kf.pos(), sig: S.bank.kf.sigPos() } : null,
-    truth: $('reveal').checked ? st.p : null,
-    alarm: S.stats && S.stats.D7 > h.D7
-  });
+  if (boardDirty) { boardDirty = false; updateBoard(); }
   updateChips();
-  $('calMine').disabled = rec.seconds < 60;
+  const noRec = rec.seconds < 60;
+  if (CALMINE.disabled !== noRec) CALMINE.disabled = noRec;
+  lap('ui');
+  perf.frame(now);
   requestAnimationFrame(loop);
 }
 
@@ -378,6 +440,9 @@ function renderBench(res, src) {
 
 // ---------- start ----------
 initLayout($);
+$('quality').value = quality;
+$('quality').addEventListener('change', e => setQuality(e.target.value));
+document.querySelector('.cv.fpv').classList.toggle('q-low', quality === 'low');
 buildBoard();
 pickAttack(opts.attack);
 calibrate('auto');

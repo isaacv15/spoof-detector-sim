@@ -1,0 +1,8 @@
+thresholds {"D1":26.74,"D2":15.75,"D3":12.73,"D4":27.58,"D5":10.53,"D6":11.33,"D7":1.1}
+D1  Physics bound       jumpA 100% 0.3s | jumpB 100% 0.4s | drift 17% 21.9s | glitch 37% | FA/10min 1.32
+D2  Packet consistency  jumpA 100% 0.3s | jumpB 83% 5.1s | drift 10% 21.3s | glitch 83% | FA/10min 0.44
+D3  Single-packet NIS   jumpA 100% 0.3s | jumpB 100% 0.4s | drift 3% 21.3s | glitch 57% | FA/10min 0.66
+D4  Windowed NIS        jumpA 100% 0.3s | jumpB 100% 0.6s | drift 10% 10.3s | glitch 87% | FA/10min 0.88
+D5  CUSUM               jumpA 100% 0.3s | jumpB 100% 0.5s | drift 3% 3.8s | glitch 83% | FA/10min 0.66
+D6  RF bearing          jumpA 100% 0.6s | jumpB 100% 1.6s | drift 100% 11.4s | glitch 50% | FA/10min 0.88
+D7  Fused               jumpA 100% 0.3s | jumpB 100% 0.5s | drift 100% 12.5s | glitch 90% | FA/10min 1.10

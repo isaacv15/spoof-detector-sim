@@ -72,7 +72,6 @@ A new session resumes from this file: read it top to bottom, then continue the l
 | TF-31 | Live scoring counts alarms during a GPS glitch as false alarms; the benchmark excludes them. | read main.js:133-142 vs benchmark.js:43-45 | main.js:133. Low. |
 | TF-32 | DetectorBank receives the full opts (attack type, drift speed, smart flag); only bearingSigDeg is used. Firewall smell. | main.js:65, benchmark.js:30 | detectors.js:12. Low. |
 | TF-33 | Benchmark median taken over caught trials only; "3% · 3.8 s" shown as reliable; FA column ±45% shown to 2 decimals. | bench output | benchmark.js:58-63. Low. |
-| TF-35 | **High.** Recorder treats a respawn teleport as honest flight → "calibrate on my flying" thresholds inflate 5–70× (D3 15→818, D5 15→1103). Detection audit #12 confirms: acro with a crash every 90 s → D3 12.7→2471, D5 10.5→11385, D6 11.3→35.9; D7 is blinded too. | dev/phys-recorder-teleport.mjs | main.js:288 keeps recording; traj.js:28-35 has no segment breaks. |
 | TF-36 | Pressing M mid-air (beginner→acro) sets throttle to 0 → crash from ≤6 m. | dev/phys-mode-switch.mjs | sticks.js:77 sets ly=−1. Med. |
 | TF-42 | Recorder sample-timing jitter (<2% effect on calibration). | dev/phys-recorder-jitter.mjs | main.js recorder. Low. |
 | TF-43 | Unused `Input` class in flight.js. | read | flight.js. Low (cleanup). |
@@ -81,6 +80,8 @@ A new session resumes from this file: read it top to bottom, then continue the l
 ## Fixed
 | ID | What fixed it | Test that proves it |
 |---|---|---|
+| TF-35 | js/traj.js Recorder stores segments: cut() plus an automatic cut on a >5 m jump; traj() = longest segment, trajs(minSec) = all segments. Real-quad repro: D3/D5 14.6/13.8 with a respawn (was 818/1103). TODO WP-F: rec.cut() in respawn, pool collectHonest over rec.trajs(30), gate the bench on rec.longestSeconds, record whenever airborne. | tests/unit-frames.mjs S1–S6 |
+| WP-A | js/broadcast.js frames are 3-D (z noise drawn after the bearings; 2-D truth → identical RNG sequence). TODO WP-C: add gps.sigPz to config.js. | tests/unit-frames.mjs F1–F5 |
 | WP-D | js/autopilot3d.js: genQuadTraj(seed,min,mode), genHonestSet, sampleTraj3, trajStats. TODO: add it to TRUTH_SIDE in tests/firewall.mjs and to tests/run.sh. | tests/unit-autopilot3d.mjs (38) |
 | TF-37 | js/quad.js: ground contact crashes at >8 m/s horizontal or >90° tilt; skid at constant 0.5 g; walls crash at >6 m/s into the wall, slower contact bounces back (0.3); beginner soft fence stops 2 m short. Remaining: a crash frozen at the wall still feeds the detectors → fix with resetTrack on crash/respawn in main.js (TF-23). | tests/unit-quad-crash.mjs C1–C4, C7 |
 | TF-38 | js/quad.js:243-247: full-size correction past 90° error; roll about the nose axis at exactly 180°. | tests/unit-quad-crash.mjs C5 |

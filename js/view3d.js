@@ -40,6 +40,18 @@ export const OBSTACLES = {
   ]
 };
 
+// Render quality. GPU cost scales with the number of pixels drawn (× 4 with antialiasing, which takes
+// 4 samples per pixel), so each level sets a cap on the device-pixel ratio and a pixel budget:
+//   dpr = min(devicePixelRatio, cap, √(budget / CSS area)), never below `floor`.
+// Example: a 1600×900 CSS view (1.44 MP) on a 2× screen draws 5.8 MP at dpr 2; 'med' (budget 2.5 MP)
+// gives dpr √(2.5/1.44) = 1.32 → 2.5 MP, 57 % fewer pixels, with antialiasing still smoothing edges.
+// Antialiasing is fixed when the WebGL context is created, so changing it needs a new canvas (main.js).
+export const QUALITY = {
+  low:  { name: 'Low',    cap: 1,   budget: 1.0e6, floor: 0.75, aa: false, aniso: 4,  trees: 150 },
+  med:  { name: 'Medium', cap: 1.5, budget: 2.5e6, floor: 1,    aa: true,  aniso: 8,  trees: 320 },
+  high: { name: 'High',   cap: 2,   budget: 6.0e6, floor: 1,    aa: true,  aniso: 16, trees: 320 }
+};
+
 const W = 800, H = 500, MARGIN = 1600;   // footprint (fallback, CFG.world) and ground margin (m)
 
 function mulberry32(a) {
@@ -96,12 +108,20 @@ function groundShape(shape) {
 }
 
 export class View3D {
-  constructor(canvas) {
+  constructor(canvas, quality = 'med') {
     this.canvas = canvas;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.quality = QUALITY[quality] ? quality : 'med';
+    const Q = QUALITY[this.quality];
+    this.aa = Q.aa;                                 // fixed for this context
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.aa, powerPreference: 'high-performance' });
     r.setClearColor(C.bg, 1);
     this.uptiltDeg = { ...UPTILT_DEG };   // tweakable per mode
     this._w = 0; this._h = 0; this._dpr = 0;
+    // Canvas size from a ResizeObserver, so the frame loop never reads clientWidth (a read after any
+    // DOM write forces the browser to lay the page out again in the middle of the frame).
+    this._cw = canvas.clientWidth; this._ch = canvas.clientHeight;
+    this._ro = new ResizeObserver(() => { this._cw = canvas.clientWidth; this._ch = canvas.clientHeight; });
+    this._ro.observe(canvas);
 
     const s = this.scene = new THREE.Scene();
     s.fog = new THREE.FogExp2(C.horizon, 0.0016);   // ≈ 2 % at 100 m, 47 % at 500 m, 92 % at 1 km
@@ -115,7 +135,8 @@ export class View3D {
     s.add(sun);
 
     this._buildSky();
-    this._buildGround(r.capabilities.getMaxAnisotropy());
+    this._maxAniso = r.capabilities.getMaxAnisotropy();
+    this._buildGround(Math.min(Q.aniso, this._maxAniso));
     this._buildObstacles();
     this._buildTrees();
     this._buildDrone();
@@ -150,7 +171,7 @@ export class View3D {
   }
 
   _buildGround(maxAniso) {
-    const s = this.scene, tex = gridTexture(maxAniso);
+    const s = this.scene, tex = this.gridTex = gridTexture(maxAniso);
     // Footprint and the margin around it are two non-overlapping shapes (no z-fighting).
     const inner = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(W, 0), new THREE.Vector2(W, H), new THREE.Vector2(0, H)]);
     const outer = new THREE.Shape([
@@ -233,6 +254,8 @@ export class View3D {
       mesh.setMatrixAt(i++, m);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = QUALITY[this.quality].trees;       // the first 150 are inside the footprint
+    this.trees = mesh;
     this.scene.add(mesh);
   }
 
@@ -322,9 +345,27 @@ export class View3D {
   }
 
   // ---------- per frame ----------
+  // Quality change that doesn't need a new context (pixel ratio, anisotropy, tree count).
+  setQuality(q) {
+    if (!QUALITY[q]) return;
+    this.quality = q;
+    const Q = QUALITY[q];
+    this.trees.count = Q.trees;
+    this.gridTex.anisotropy = Math.min(Q.aniso, this._maxAniso);
+    this.gridTex.needsUpdate = true;
+    this._dpr = 0;                                 // re-size on the next frame
+  }
+
+  // One line for the perf overlay.
+  info() {
+    const c = this.canvas;
+    return `3-D ${c.width}×${c.height} = ${(c.width * c.height / 1e6).toFixed(2)} MP · ×${this._dpr.toFixed(2)} · AA ${this.aa ? 'on' : 'off'} · ${QUALITY[this.quality].name}`;
+  }
+
   _resize(cam) {
-    const c = this.canvas, w = c.clientWidth, h = c.clientHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this._cw, h = this._ch, Q = QUALITY[this.quality];
+    const fit = w * h > 0 ? Math.sqrt(Q.budget / (w * h)) : Q.cap;
+    const dev = window.devicePixelRatio || 1, dpr = Math.max(Math.min(Q.floor, dev), Math.min(dev, Q.cap, fit));
     if (w !== this._w || h !== this._h || dpr !== this._dpr) {
       this._w = w; this._h = h; this._dpr = dpr;
       this.renderer.setPixelRatio(dpr);
@@ -437,6 +478,7 @@ export class View3D {
       if (o.material) for (const m of [].concat(o.material)) { if (m.map) m.map.dispose(); m.dispose(); }
     });
     if (this._recvAssets) for (const x of Object.values(this._recvAssets)) x.dispose();
+    this._ro.disconnect();
     this.renderer.dispose();
   }
 }

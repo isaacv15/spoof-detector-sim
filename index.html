@@ -22,7 +22,7 @@
     <button class="tab" data-tab="notes">How it works</button>
   </nav>
   <div class="spacer"></div>
-  <p class="hint"><kbd>WASD</kbd> throttle/yaw · <kbd>↑↓←→</kbd> pitch/roll · <kbd>M</kbd> mode · <kbd>C</kbd> camera · <kbd>Space</kbd> spoof · <kbd>R</kbd> reset</p>
+  <p class="hint"><kbd>WASD</kbd> thr/yaw · <kbd>↑↓←→</kbd> pitch/roll · <kbd>M</kbd> mode · <kbd>C</kbd> cam · <kbd>Space</kbd> spoof · <kbd>R</kbd> reset · <kbd>F</kbd> perf</p>
   <label class="layout-ctl">Layout
     <select id="preset"></select>
   </label>
@@ -108,8 +108,12 @@
       <h3>Calibration &amp; display</h3>
       <p class="desc" id="calinfo"></p>
       <button id="calMine">Recalibrate on my flying</button>
-      <label class="sel"><span>Gamepad sticks</span>
-        <select id="axes"><option value="0,1,2,3">Standard</option><option value="0,1,3,4">Axes 0,1 / 3,4</option><option value="2,3,0,1">Swapped</option></select></label>
+      <div class="pair">
+        <label class="sel" title="Gamepad stick axis mapping"><span>Gamepad</span>
+          <select id="axes"><option value="0,1,2,3">Standard</option><option value="0,1,3,4">Axes 0,1 / 3,4</option><option value="2,3,0,1">Swapped</option></select></label>
+        <label class="sel" title="3-D render quality: pixel density, antialiasing, trees (Q cycles)"><span>Quality</span>
+          <select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></label>
+      </div>
     </div>
   </section>
 </main>

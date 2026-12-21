@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOT RUN</title>
+<!-- Keyboard -> Sticks -> Quad end-to-end checks: synthetic key events through js/sticks.js, js/quad.js stepped at
+     exactly 120 Hz. Result goes to document.title: "ALL PASS (n checks)" or "FAIL: <names>".
+     Run by tests/run.sh (headless Chrome --dump-dom). Ported from dev/fpv-e2e.html #selftest. -->
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="../css/fpv.css">
+<style>
+  html,body{overflow:auto;height:auto}
+  body{display:block;padding:16px}
+  .wrap{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:12px;max-width:1300px}
+  .view{height:400px}
+  pre{font:12px/1.5 monospace;white-space:pre-wrap;margin:0}
+</style>
+<script>
+  window.__errors = [];
+  addEventListener('error', e => __errors.push('error: ' + (e.message || (e.target && (e.target.src || e.target.href)) || 'resource')), true);
+  addEventListener('unhandledrejection', e => __errors.push('unhandled rejection: ' + (e.reason && e.reason.message || e.reason)));
+</script>
+</head>
+<body>
+<div class="wrap">
+  <section class="view">
+    <div class="cv fpv">
+      <canvas id="cv"></canvas>
+      <div class="stick l"><div class="pad" id="padL"><i class="dot"></i></div><span class="lbl">THR / YAW</span></div>
+      <div class="stick r"><div class="pad" id="padR"><i class="dot"></i></div><span class="lbl">PITCH / ROLL</span></div>
+    </div>
+  </section>
+  <aside><pre id="self"></pre></aside>
+</div>
+<script type="module">
+import { Sticks, STICK } from '../js/sticks.js';
+import { Quad } from '../js/quad.js';
+const $ = id => document.getElementById(id);
+const DT = 1 / 120;
+const deg = r => r * 180 / Math.PI;
+const unwrap = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+let out = [];
+try {
+  let mode = 'beginner';
+  const quad = new Quad();
+  const sticks = new Sticks({ leftPad: $('padL'), rightPad: $('padR'), onKey: () => false });
+  const setMode = m => { mode = m; sticks.setMode(m); };
+  let s = { lx: 0, ly: 0, rx: 0, ry: 0, src: 'Keyboard' };
+  // Scripted end-to-end check: synthetic key events through Sticks, quad stepped at exactly 120 Hz.
+  const ok = (name, pass, nums) => out.push(`${pass ? 'PASS' : 'FAIL'} ${name}\n     ${nums}`);
+  const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+  const run = (sec, each) => { for (let i = 0, n = Math.round(sec / DT); i < n; i++) { s = sticks.read(DT); quad.step(s, mode, DT); if (each) each(quad.state()); } return quad.state(); };
+  const fwd = q => q.v[0] * Math.cos(q.yaw) + q.v[1] * Math.sin(q.yaw);
+  const f = (x, d = 2) => x.toFixed(d);
+
+  // ---- beginner ----
+  setMode('beginner'); quad.reset(); sticks.reset();
+  run(0.5);
+  key('keydown', 'KeyW'); let q = run(2); key('keyup', 'KeyW');
+  ok('B1 hold W 2 s -> takes off, z > 5', q.p[2] > 5, `z ${f(q.p[2])} m, vz ${f(q.v[2])} m/s, thr ${f(q.throttle * 100, 1)}%`);
+  const zRel = q.p[2];
+  let zmin = Infinity, zmax = -Infinity;
+  q = run(2, st => { zmin = Math.min(zmin, st.p[2]); zmax = Math.max(zmax, st.p[2]); });
+  const zEnd = q.p[2];
+  // Hold target is the predicted stop height (z + vz/kvz), so the craft rises a little after release
+  // and then must stay put: check the overshoot from release, and the band once settled.
+  let smin = Infinity, smax = -Infinity;
+  q = run(2, st => { smin = Math.min(smin, st.p[2]); smax = Math.max(smax, st.p[2]); });
+  ok('B2 release -> altitude holds (settled band ±0.5 m over 2 s)', (smax - smin) <= 1.0 && Math.abs(q.v[2]) < 0.3,
+     `z at release ${f(zRel)}, 0–2 s after: ${f(zmin)}..${f(zmax)} (end ${f(zEnd)}), 2–4 s after: ${f(smin)}..${f(smax)}, vz ${f(q.v[2])}`);
+  out.push(`     note: rise after release = ${f(zmax - zRel)} m (stop-height prediction vz/kvz)`);
+
+  const hdg0 = q.yaw;
+  key('keydown', 'ArrowUp'); q = run(3); key('keyup', 'ArrowUp');
+  ok('B3 ArrowUp 3 s -> forward speed > 8 m/s along heading', fwd(q) > 8,
+     `forward ${f(fwd(q))} m/s, speed ${f(q.speed)}, pitch ${f(deg(q.pitch), 1)}°, hdg drift ${f(deg(unwrap(hdg0, q.yaw)), 2)}°, z ${f(q.p[2])}`);
+  let tStop = null, t = 0;
+  q = run(3, st => { t += DT; if (tStop === null && Math.hypot(st.v[0], st.v[1]) < 1) tStop = t; });
+  ok('B4 release -> brakes below 1 m/s within 3 s', tStop !== null,
+     `horizontal speed < 1 m/s after ${tStop === null ? '>3' : f(tStop)} s, end ${f(Math.hypot(q.v[0], q.v[1]))} m/s, z ${f(q.p[2])}`);
+
+  const h1 = q.yaw;
+  key('keydown', 'KeyD'); q = run(1); key('keyup', 'KeyD');
+  const dpsi = deg(unwrap(h1, q.yaw));
+  ok('B5 D held 1 s -> heading decreases', dpsi < -30, `Δheading ${f(dpsi, 1)}° (≈ −90°/s at full stick minus ramp)`);
+  q = run(1);
+  ok('B6 still flying, not crashed', !q.crashed && !q.onGround, `z ${f(q.p[2])}, crashed ${q.crashed}`);
+
+  // ---- acro ----
+  quad.reset(); setMode('acro'); sticks.reset();
+  q = run(1);
+  ok('A1 acro starts at zero throttle, no takeoff', s.ly === -1 && q.p[2] === 0 && q.throttle < 0.01,
+     `ly ${f(s.ly)}, thr ${f(q.throttle * 100, 1)}%, z ${f(q.p[2])}`);
+  // hold W long enough to reach ly = -0.2 (40 % throttle, well above the ~22 % hover) at the current thrRate
+  const tW = 0.8 / STICK.thrRate;
+  key('keydown', 'KeyW'); q = run(tW); key('keyup', 'KeyW');
+  const lyHeld = s.ly;
+  const zA = q.p[2];
+  q = run(1);
+  ok(`A2 W ${tW.toFixed(2)} s then release -> throttle holds and quad climbs`, s.ly === lyHeld && q.p[2] > zA + 1 && q.v[2] > 0,
+     `ly ${f(lyHeld)} (throttle ${f((lyHeld + 1) * 50, 1)}%, hover ≈ 22%), z ${f(zA)} → ${f(q.p[2])} m, vz ${f(q.v[2])}`);
+  const r0 = q.roll;
+  key('keydown', 'ArrowRight'); q = run(0.08); key('keyup', 'ArrowRight');
+  const rollPeak = q.roll, rxPeak = s.rx;
+  q = run(0.2);
+  ok('A3 ArrowRight tap (80 ms) -> rolls right (roll > 0, right side down)', q.roll - r0 > 0.05 && q.R[7] > 0,
+     `peak rx ${f(rxPeak)}, roll ${f(deg(r0), 1)}° → ${f(deg(rollPeak), 1)}° at release → ${f(deg(q.roll), 1)}° 0.2 s later (holds, no self-level), left-axis z ${f(q.R[7], 3)}`);
+
+} catch (e) {
+  out.push('FAIL exception: ' + (e && e.stack || e));
+}
+for (const e of window.__errors) out.push('FAIL page ' + e);
+$('self').textContent = out.join('\n');
+const failed = out.filter(x => x.startsWith('FAIL'));
+const n = out.filter(x => x.startsWith('PASS') || x.startsWith('FAIL')).length;
+document.title = failed.length ? 'FAIL: ' + failed.map(x => x.split('\n')[0].slice(5)).join(' | ') : `ALL PASS (${n} checks)`;
+</script>
+</body>
+</html>

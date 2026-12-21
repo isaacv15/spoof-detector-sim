@@ -1,1 +1,1 @@
-{ "name": "spoof-detector-sim", "private": true, "type": "module", "scripts": { "start": "npx --yes http-server -p 8080 -c-1 ." } }
+{ "name": "spoof-detector-sim", "private": true, "type": "module", "scripts": { "start": "npx --yes http-server -p 8080 -c-1 .", "test": "sh tests/run.sh" } }

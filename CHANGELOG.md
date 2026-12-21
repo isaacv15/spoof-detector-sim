@@ -92,3 +92,12 @@ Versions: v1 `61a52c5` · v2 `4860ea8` · v3 `2556e87` · v4 `3745905` · v5 `a8
 ## 9. 3-D honest autopilot (2026-12-20), v9
 - js/autopilot3d.js: seeded beginner (≤12 m/s) and FPV (≤40 m/s, flips, hard brakes) flights through the real Quad controllers, for mode-blind calibration (TF-25, WP-D). Not wired in yet.
 - tests/unit-autopilot3d.mjs (38). Bench output unchanged. autopilot3d.js added to the CLAUDE.md truth-side list.
+
+## 10. Checkpoint: perf overlay WIP, 3-D frames, segment recorder, test runner WIP (2026-12-20), v10
+Committed as a checkpoint on request while agents were still working; the unit tests, firewall, bench (byte-identical) and the 1440×900 page smoke test pass.
+- WP-A: frames carry altitude (js/broadcast.js); the Recorder splits on cut() or on a >5 m jump, so a respawn no longer wrecks "calibrate on my flying" (TF-35, js/traj.js). tests/unit-frames.mjs (11).
+- WP-B (in progress): KF3D and BiasEKF (the D8 filter) added to js/kalman.js; the old KF is unchanged.
+- Perf (in progress): js/perf.js frame-time overlay (F key), timing hooks and render changes in main.js/view3d.js/render.js, quality setting in index.html/fpv.css.
+- TF-36 main.js side: the mode switch passes airborne to sticks.
+- Tests (in progress): tests/run.sh (`npm test`), smoke.html, fpv-e2e.html, baseline/bench-30.txt, tests/README.md.
+- tools/try-version.sh: run any tagged version locally. Tags v1..v10 pushed.

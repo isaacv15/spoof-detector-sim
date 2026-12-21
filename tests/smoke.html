@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOT RUN</title>
+<!-- Page smoke test. Loads the CURRENT ../index.html at run time (no stale copy): resolves its css/js paths,
+     copies its stylesheets and body, re-creates its scripts, then watches for ~3 s of (virtual) time.
+     Fails on: window errors (incl. failed resource loads), unhandled rejections, console.error, too few frames.
+     requestAnimationFrame is driven by a timer (headless Chrome barely fires rAF under virtual time);
+     ?frame=<ms> sets its interval (default 100 ms, keeps software 3-D rendering cheap), ?run=<ms> the watch time from the first frame,
+     ?start=<ms> how long to wait for that first frame.
+     Any other query (e.g. layout=pilot) is passed through to the app's location.search.
+     Result: document.title = "SMOKE PASS ..." or "SMOKE FAIL: ...". Run by tests/run.sh. -->
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const frameMs = +(q.get('frame') || 100), runMs = +(q.get('run') || 3000);
+  const errors = [], warnings = [];
+  window.__smoke = { errors, warnings, frames: 0 };
+  const str = a => a.map(x => (x && x.stack) ? x.stack.split('\n')[0] : typeof x === 'object' ? (() => { try { return JSON.stringify(x); } catch { return String(x); } })() : String(x)).join(' ');
+  const cErr = console.error.bind(console), cWarn = console.warn.bind(console);
+  console.error = (...a) => { errors.push('console.error: ' + str(a)); cErr(...a); };
+  console.warn = (...a) => { warnings.push(str(a)); cWarn(...a); };
+  addEventListener('error', e => {
+    if (e.target && e.target !== window && (e.target.src || e.target.href)) errors.push('failed to load ' + (e.target.src || e.target.href));
+    else errors.push('error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno);
+  }, true);
+  addEventListener('unhandledrejection', e => errors.push('unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+  // The watch period starts at the app's first animation frame (module loading and calibration can take a
+  // while on a loaded machine); if no frame comes within startMs, that is a failure. After the report the
+  // frame loop stops, so the rest of Chrome's virtual-time budget passes without rendering cost.
+  const startMs = +(q.get('start') || 20000);
+  let started = false, reported = false;
+  window.requestAnimationFrame = cb => setTimeout(() => {
+    if (reported) return;
+    if (!started) { started = true; setTimeout(report, runMs); }
+    window.__smoke.frames++; cb(performance.now());
+  }, frameMs);
+  window.cancelAnimationFrame = id => clearTimeout(id);
+
+  const report = () => {
+    if (reported) return;
+    reported = true;
+    const s = window.__smoke, d = document;
+    if (!started) errors.push(`the app never requested an animation frame within ${startMs} ms`);
+    const txt = id => { const el = d.getElementById(id); return el ? el.textContent.trim() : null; };
+    const cv = d.getElementById('pilot');
+    let gl = 'none';
+    try { if (cv && (cv.getContext('webgl2') || cv.getContext('webgl'))) gl = 'webgl'; } catch { /* context type taken */ }
+    if (gl === 'none' && cv && cv.getContext('2d')) gl = '2d';
+    const minFrames = Math.max(3, Math.floor(runMs / frameMs / 4));
+    if (s.frames < minFrames) errors.push(`only ${s.frames} frames ran (need ${minFrames})`);
+    const cal = txt('calinfo');
+    if (cal !== null && !cal) errors.push('#calinfo is empty (calibration did not run)');
+    const info = `frames=${s.frames} gl=${gl} warnings=${warnings.length} size=${innerWidth}x${innerHeight}`;
+    const pre = d.createElement('pre'); pre.id = 'SMOKE';
+    pre.textContent = JSON.stringify({ errors, warnings, frames: s.frames, gl, calinfo: cal, hud: txt('hudMode') }, null, 1);
+    d.body.appendChild(pre);
+    d.title = errors.length ? `SMOKE FAIL (${errors.length}): ${errors.join(' ;; ')} || ${info}` : `SMOKE PASS ${info}`;
+  };
+
+  async function load() {
+    const base = new URL('../index.html', location.href);
+    const res = await fetch(base, { cache: 'no-store' });
+    if (!res.ok) throw new Error('index.html: HTTP ' + res.status);
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const abs = (el, attr) => { if (el.hasAttribute(attr)) el.setAttribute(attr, new URL(el.getAttribute(attr), base).href); };
+    doc.querySelectorAll('[href]').forEach(el => abs(el, 'href'));
+    doc.querySelectorAll('[src]').forEach(el => abs(el, 'src'));
+    // Stylesheets (external fonts skipped: the test must not depend on the network)
+    const sheets = [...doc.head.querySelectorAll('link[rel="stylesheet"], style')].filter(el => !/^https?:\/\/(?!127\.0\.0\.1|localhost)/.test(el.href || ''));
+    await Promise.all(sheets.map(el => new Promise(ok => {
+      const n = el.cloneNode(true);
+      if (n.tagName === 'LINK') { n.onload = n.onerror = ok; } else ok();
+      document.head.appendChild(n);
+    })));
+    for (const a of doc.documentElement.attributes) document.documentElement.setAttribute(a.name, a.value);
+    for (const a of doc.body.attributes) document.body.setAttribute(a.name, a.value);
+    const scripts = [...doc.querySelectorAll('script')];
+    scripts.forEach(s => s.remove());
+    document.body.innerHTML = doc.body.innerHTML;
+    for (const s of scripts) {                       // scripts from innerHTML don't run: re-create them in order
+      const n = document.createElement('script');
+      for (const a of s.attributes) n.setAttribute(a.name, a.value);
+      n.textContent = s.textContent;
+      if (n.src && n.type !== 'module') n.async = false;
+      document.body.appendChild(n);
+    }
+    setTimeout(report, startMs);
+  }
+  addEventListener('DOMContentLoaded', () => load().catch(e => { errors.push('loader: ' + e.message); report(); }));
+})();
+</script>
+</head>
+<body></body>
+</html>

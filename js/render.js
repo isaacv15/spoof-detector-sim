@@ -6,13 +6,23 @@ import { CFG } from './config.js';
 
 const FONT = '12px "IBM Plex Mono", ui-monospace, monospace';
 
+// Size: a ResizeObserver keeps the canvas's CSS size, so drawing never reads clientWidth in the frame
+// loop (a read after a DOM write forces a layout). dprCap limits the backing store (2 by default).
+// gen counts size changes, so callers can tell when a redraw is needed.
 export class View {
-  constructor(c) { this.c = c; this.ctx = c.getContext('2d'); this.resize(); }
+  constructor(c, dprCap = 2) {
+    this.c = c; this.ctx = c.getContext('2d'); this.dprCap = dprCap; this.gen = 0; this.bg = null;
+    this._cw = c.clientWidth; this._ch = c.clientHeight;
+    this._ro = new ResizeObserver(() => { this._cw = c.clientWidth; this._ch = c.clientHeight; });
+    this._ro.observe(c);
+    this.resize();
+  }
+  // Returns true when the size (or pixel ratio) changed.
   resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const w = this.c.clientWidth || 600, h = this.c.clientHeight || w * 0.625;
-    if (this.w === w && this.h === h && this.dpr === dpr) return;
-    this.w = w; this.h = h; this.dpr = dpr;
+    const dpr = Math.min(window.devicePixelRatio || 1, this.dprCap);
+    const w = this._cw || 600, h = this._ch || w * 0.625;
+    if (this.w === w && this.h === h && this.dpr === dpr) return false;
+    this.w = w; this.h = h; this.dpr = dpr; this.gen++; this.bg = null;
     this.c.width = Math.round(w * dpr);
     this.c.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -20,6 +30,7 @@ export class View {
     this.s = Math.max(1e-3, Math.min(w / W, h / H));
     this.ww = W * this.s; this.wh = H * this.s;           // world rectangle size in px
     this.ox = (w - this.ww) / 2; this.oy = (h - this.wh) / 2;
+    return true;
   }
   X(x) { return this.ox + x * this.s; }
   Y(y) { return this.oy + (CFG.world.h - y) * this.s; }
@@ -27,8 +38,22 @@ export class View {
   clip() { const g = this.ctx; g.save(); g.beginPath(); g.rect(this.ox, this.oy, this.ww, this.wh); g.clip(); }
 }
 
+// The grid never changes between resizes, so it is drawn once into an offscreen canvas and copied
+// each redraw (one drawImage instead of ~30 strokes).
 function grid(v, bg, minor, major) {
+  if (!v.bg) {
+    const oc = document.createElement('canvas');
+    oc.width = v.c.width; oc.height = v.c.height;
+    const o = oc.getContext('2d');
+    o.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+    gridTo(o, v, bg, minor, major);
+    v.bg = oc;
+  }
   const g = v.ctx;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(v.bg, 0, 0); g.restore();
+}
+
+function gridTo(g, v, bg, minor, major) {
   g.fillStyle = '#0a0e10'; g.fillRect(0, 0, v.w, v.h);       // letterbox margin
   g.fillStyle = bg; g.fillRect(v.ox, v.oy, v.ww, v.wh);
   g.lineWidth = 1;
