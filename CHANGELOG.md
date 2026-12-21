@@ -102,6 +102,9 @@ Committed as a checkpoint on request while agents were still working; the unit t
 - Tests (in progress): tests/run.sh (`npm test`), smoke.html, fpv-e2e.html, baseline/bench-30.txt, tests/README.md.
 - tools/try-version.sh: run any tagged version locally. Tags v1..v10 pushed.
 
+## 11. Hosting each version (2026-12-20), dropped
+- A GitHub Actions workflow to host every tag at /vN/ was written but never pushed (the token lacked the workflow scope) and was dropped by the user. tools/try-version.sh runs old versions locally instead; tags v1–v13 exist on GitHub.
+
 ## 12. 3-D filters (2026-12-20), v12
 - js/kalman.js: KF3D and BiasEKF (D8 filter) with tests/unit-kf3d.mjs (26 checks, including mutation checks). The old KF is unchanged; bench unchanged.
 - UI/input audit logged as TF-44..TF-63.
