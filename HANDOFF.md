@@ -7,10 +7,10 @@ A drone-spoofing sim for a portfolio/LinkedIn demo: fly a drone (beginner or FPV
 Done in v14: detection redesign (D1 out, 3-D KF, D5 cap/reset, D6 GLR, D8 bias EKF, per-mode calibration + CIs), main.js flight fixes, input fixes, layout fixes. 19/19 tests.
 Current phase: wire per-mode calibration into main.js, elevation angles, docs; then Phase 3 (inspector, 3-D console) and Phase 4 (ideas wave).
 
-## Uncommitted work on disk (agents PAUSED by the user; full suite NOT yet run on it)
-- TF-49/50 fix: js/sticks.js (pad blur, relative acro throttle), tests/unit-sticks-mode.mjs M9a-c (unit tests pass under jsc). Needs input-keys/sticks page tests.
-- TF-20 obstacle collision: js/config.js (OBSTACLES data), js/view3d.js (re-export), js/quad.js (_hitObstacle), tests/unit-quad-crash.mjs C8a-d (unverified; check bench unchanged, C8c/C8d geometry).
-- docs/DECISIONS.md: partial architect analysis of beginner D6 FA (~2.4x). Leaning: calibration sampling noise. Deciding test T1 not run: apply FPV/pooled D6 threshold to the beginner held-out streams (tests/unit-calibrate.mjs C5). Possible small fix: rho2 clamp in js/detectors.js bearingGLR.
+## Stashed work (git stash list, "paused-fixes ..."; restore with `git stash pop`)
+- TF-20 obstacle collision (config.js, quad.js, view3d.js, tests/unit-quad-crash.mjs) and TF-49/50 sticks (sticks.js, tests/unit-sticks-mode.mjs). With them applied the suite FAILS 3/21: the honest autopilot now crashes into obstacles (unit-autopilot3d x7, bench-baseline changes), and old sticks.html S15/S16 expect the non-relative acro throttle. Needs: autopilot3d must avoid obstacles (or obstacle list excluded for it), update S15/S16 on purpose, regenerate baseline if justified.
+- docs/DECISIONS.md: partial architect analysis of beginner D6 FA (~2.4x); test T1 not run.
+- UI redesign IN PROGRESS: docs/UI-SPEC.md (architect), then 3 layouts (mission/cinematic/split) cycled by the Layout button.
 
 ## Open bugs (file:line)
 - main.js still mode-blind: calibration uses thresholdsFrom (flat h) and the 2-D genAutoTraj(7,30), main.js:~58-77. Use thresholdsByMode/hFor + genHonestSet(7,30) (js/autopilot3d.js); re-pick h and resetTrack(true) on mode change.
