@@ -9,7 +9,7 @@ A new session resumes from this file: read it top to bottom, then continue the l
 - **Priority order:** (1) open bugs; (2) lag/frame rate (step 2); (3) detection redesign (step 3); (4) ideas backlog (step 5).
 - **In progress:** wave 1 started 2026-12-20: test infrastructure (`npm test`), perf overlay + profiling,
   5 read-only auditors (physics, detection, rendering/perf, UI/layout, input), detection design review.
-  **BLOCKED (user action):** .github/workflows/pages.yml (hosting for each version) is written but NOT pushed: the PAT lacks the `workflow` scope. The user must either add the scope to the token or paste the file in the GitHub web UI, then set Pages source = GitHub Actions. Until then keep .github/, plus the README 'Older versions' and CHANGELOG §11 edits, uncommitted; never `git add -A`.
+  Hosting each version at /vN/ was dropped by the user (2026-12-20). Use tools/try-version.sh locally.
   **STATE (latest):** pushed through v13 9aefacb (tags v1–v13). `npm test` = 14 tests. Running: WP-F (main.js: TF-23/35 wiring/32/26 live/30/31), UI fixer (css, index.html, layout.js: TF-48/51/52/54/55/56–63), WP-C+E (detectors/config/calibrate/benchmark; bench baseline changes on purpose). Next after them: input fixer (sticks.js + main.js: TF-44/45/46/47/49/50/53), main.js board wiring for the new detector set, D8 'see through the spoof' view, ideas wave.
   **RESUMED 2026-12-20 22:30:** all 6 agents resumed from their saved transcripts (they may spawn sub-agents).
   The detection audit has been folded in as TF-23..TF-34. Still waiting on: tests (run.sh, smoke, e2e, baseline),

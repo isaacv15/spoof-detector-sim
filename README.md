@@ -34,6 +34,9 @@ Everything runs in the browser, so GitHub Pages can host it for free with no ser
 On a free GitHub account, Pages only works for **public** repos. If the repo is private, people with
 access can still run it on their own computer with the launchers above.
 
+### Older versions
+Every version is tagged (v1, v2, …). The live site shows only the latest. To run an older one locally: `sh tools/try-version.sh v5 [port]`.
+
 ## Screen layout
 
 The page fits on one screen. By default (the **Pilot** layout) the pilot view fills the left side, the
