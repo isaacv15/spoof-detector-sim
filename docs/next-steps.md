@@ -81,6 +81,7 @@ A new session resumes from this file: read it top to bottom, then continue the l
 ## Fixed
 | ID | What fixed it | Test that proves it |
 |---|---|---|
+| WP-D | js/autopilot3d.js: genQuadTraj(seed,min,mode), genHonestSet, sampleTraj3, trajStats. TODO: add it to TRUTH_SIDE in tests/firewall.mjs and to tests/run.sh. | tests/unit-autopilot3d.mjs (38) |
 | TF-37 | js/quad.js: ground contact crashes at >8 m/s horizontal or >90° tilt; skid at constant 0.5 g; walls crash at >6 m/s into the wall, slower contact bounces back (0.3); beginner soft fence stops 2 m short. Remaining: a crash frozen at the wall still feeds the detectors → fix with resetTrack on crash/respawn in main.js (TF-23). | tests/unit-quad-crash.mjs C1–C4, C7 |
 | TF-38 | js/quad.js:243-247: full-size correction past 90° error; roll about the nose axis at exactly 180°. | tests/unit-quad-crash.mjs C5 |
 | TF-39 | js/quad.js:288: touching the ground upside down (>90° tilt) is a crash at any speed. | tests/unit-quad-crash.mjs C6 |

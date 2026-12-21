@@ -8,7 +8,7 @@ It ties the owner's C-UAS internship experience (described only at résumé leve
 (Kalman filter, observability, LQR) coursework.
 
 ## Hard rules
-- **Truth firewall.** Only the simulation side (`flight.js`, `quad.js`, `attacks.js`, `broadcast.js`, `traj.js`; pilot-view rendering `view3d.js`) may read
+- **Truth firewall.** Only the simulation side (`flight.js`, `quad.js`, `autopilot3d.js`, `attacks.js`, `broadcast.js`, `traj.js`; pilot-view rendering `view3d.js`) may read
   the true position. `detectors.js` and `kalman.js` receive frames `{t, seq, pos, vel, bearings}` only.
   Truth is used solely for the pilot view, generating RF bearings (signal leaves the real drone), and scoring.
 - **Fair comparison.** All detector thresholds are calibrated to the same false-alarm rate (`calibrate.js`)

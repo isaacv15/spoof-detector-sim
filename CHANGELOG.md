@@ -88,3 +88,7 @@ Versions: v1 `61a52c5` · v2 `4860ea8` · v3 `2556e87` · v4 `3745905` · v5 `a8
 - TF-38: beginner mode recovers from exactly upside down. TF-39: an upside-down touchdown is a crash.
 - Detection design decided (docs/loop-status/detection-design.md, summary in next-steps).
 - New test: tests/unit-quad-crash.mjs (9). Bench output unchanged.
+
+## 9. 3-D honest autopilot (2026-12-20), v9
+- js/autopilot3d.js: seeded beginner (≤12 m/s) and FPV (≤40 m/s, flips, hard brakes) flights through the real Quad controllers, for mode-blind calibration (TF-25, WP-D). Not wired in yet.
+- tests/unit-autopilot3d.mjs (38). Bench output unchanged. autopilot3d.js added to the CLAUDE.md truth-side list.
