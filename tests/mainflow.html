@@ -234,6 +234,31 @@ window.cancelAnimationFrame = () => {};
       finally { A.setMode('beginner'); A.calibrate('auto'); }
       check('mode thresholds: recorded-flight calibration is one set for both modes', hMine === hMineFpv && Object.keys(A.hm).length === 2);
     });
+    // ---------- UI state: body[data-state] and the race lanes ----------
+    await section('ui-state', () => {
+      const st = () => document.body.dataset.state, pill = () => document.getElementById('pstat').textContent;
+      fresh(120, 400, 250, 30);
+      A.syncState();
+      check('data-state is fly before a track exists', st() === 'fly', st());
+      fly(15); A.syncState();
+      check('data-state is armed with a track and no attack', st() === 'armed' && pill() === 'Honest', st() + ' / ' + pill());
+      A.pickAttack('jumpA'); A.toggleSpoof(); A.syncState();
+      check('data-state is spoofing when the attack starts', st() === 'spoofing' && /^Spoofing · Jump A · /.test(pill()), st() + ' / ' + pill());
+      let n = 0; for (; n < 60 * 25 && S.first.D7 === undefined; n++) { A.advance(DT, NEUTRAL); }
+      A.syncState();
+      check('data-state is detected once D7 fires', st() === 'detected' && /^Detected · /.test(pill()), st() + ' / ' + pill());
+      // lanes: fired lanes first by delay, then the rest in config order
+      A.updateBoard();
+      const rows = [...document.querySelectorAll('#board tbody tr')];
+      const byOrder = rows.slice().sort((a, b) => (+a.style.order) - (+b.style.order)).map(r => r.dataset.id);
+      const fired = DET.filter(k => S.first[k] !== undefined).sort((a, b) => S.first[a] - S.first[b]);
+      const rest = DET.filter(k => S.first[k] === undefined);
+      check('lanes order by finish after a Jump A race', fired.length > 0 && byOrder.join() === fired.concat(rest).join(), byOrder.join() + ' vs ' + fired.concat(rest).join());
+      check('fired lane is frozen with .done', document.querySelector('#t-' + fired[0]).classList.contains('done'));
+      check('race empty hint hidden while racing', document.getElementById('raceEmpty').hidden === true);
+      A.toggleSpoof(); fly(10); A.syncState();
+      check('Stop restarts the track, then armed; the finished race stays drawn', st() === 'armed' && document.querySelector('#t-' + fired[0]).classList.contains('done') && document.getElementById('raceEmpty').hidden === true, st());
+    });
   }
 
   addEventListener('DOMContentLoaded', () => load().then(run).catch(e => errors.push('test: ' + (e.stack || e.message))).finally(report));

@@ -4,25 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NOT RUN</title>
-<!-- UI layout test. Loads the CURRENT ../index.html into iframes of fixed sizes (an iframe's size is its
-     viewport, so media queries, dvh units and the layout presets behave as in a window of that size), lets
-     the app run a few frames, freezes it, puts the longest realistic text into the status chips, scoreboard
-     and HUD, then checks the layout:
-       race-fit    every detector row (and a cloned 8th row) visible in the race panel without scrolling,
-                   no horizontal clipping, console canvas not squeezed past 3:1
-       header      pilot view header: nothing clipped, wrapped mid-word or outside the header (forced widths 560..300)
-       console-hd  docked console header on one row, title not ellipsised
-       hud         HUD readouts, message and stick pads don't overlap each other
-       hint        keyboard hint visible and inside the top bar (compact form at <= 1280 px)
-       legend      every pilot legend item has a swatch
-       selects     selected option text of each control-strip select fits its box
-       a11y        every range slider has a label (input.labels), spoof status is a live region,
-                   panel close buttons have distinct names, canvases are role=img
-       touch       narrow layout: canvases allow vertical panning, stick pads keep touch-action:none
-       contrast    HUD labels >= 4.5:1, pad border >= 3:1 against the ground colour
-     WebGL is refused inside the iframes (the app falls back to its 2-D pilot view, same DOM and CSS):
-     software 3-D in several iframes would take minutes. Web fonts are skipped (no network), so widths use
-     the fallback font; checks keep a few px of margin for that.
+<!-- UI layout test for the three fixed layouts (mission, cinematic, split). Loads the CURRENT ../index.html into
+     iframes of fixed sizes (an iframe's size is its viewport), lets the app run a few frames, freezes it, puts the
+     longest realistic text into the pill, chips, scoreboard and HUD, then checks the layout:
+       race-fit    7 lanes, then padded to 8, visible without scrolling, no horizontal clip; console w:h <= 3, h >= 160
+       console-hd  console header on one row, everything inside
+       hud         HUD, sticks and view tools: no overlaps, inside the safe box, not touching topbar/strip/rseg/rstack
+       topbar      one row, nothing clipped, worst pill text fits; strip: one row <= 56 px in every data-state
+       legend      swatches in .view-tools; selects: option text fits (menu and settings sheet opened first)
+       a11y        sliders labelled and distinct, #cstat live, tabs distinct with one pressed, canvases role=img, dialogs labelled
+       contrast    HUD >= 4.5, pad >= 3, --ink on --glass over white >= 4.5
+       touch       narrow layout: canvases pan-y, pads none
+       cycle       button and L go mission, cinematic, split, mission; saved default restored; ?layout=pilot is mission
+       chrome      visible non-HUD text is 11 or 13 px; warn/alarm colours only on the alarm list; Esc closes menu, drawer, dialog
+       intro       shown on first run, closed by #howClose, not shown on reload
+     WebGL is refused inside the iframes (2-D fallback). Web fonts are skipped (no network), so checks keep a few px margin.
      Result: document.title = "ALL PASS ..." or "FAIL (n): ...", details in <pre id="self">.
      Run: python3 -m http.server 8180, then headless Chrome with a window >= 2560x1400 and
      --virtual-time-budget=60000 --dump-dom http://127.0.0.1:8180/tests/ui-layout.html
@@ -37,8 +33,8 @@ if (CHILD) {
   const frameMs = 50, runFrames = 6;
   let frames = 0, frozen = false;
   window.__ui = { done: false, errors: [] };
+  if (q.get('case') === 'intro' || q.get('case') === 'cycle') { try { localStorage.clear(); } catch {} }
   addEventListener('error', e => window.__ui.errors.push(String(e.message || (e.target && (e.target.src || e.target.href)))), true);
-  // refuse WebGL so the 2-D fallback is used (fast in software)
   const gc = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (t, o) { return /webgl/.test(t) ? null : gc.call(this, t, o); };
   const nativeRAF = window.requestAnimationFrame.bind(window);
@@ -58,6 +54,7 @@ if (CHILD) {
       const sheets = [...doc.head.querySelectorAll('link[rel="stylesheet"], style')].filter(el => !/^https?:\/\/(?!127\.0\.0\.1|localhost)/.test(el.href || ''));
       await Promise.all(sheets.map(el => new Promise(ok => { const n = el.cloneNode(true); if (n.tagName === 'LINK') n.onload = n.onerror = ok; else ok(); document.head.appendChild(n); })));
       for (const a of doc.documentElement.attributes) document.documentElement.setAttribute(a.name, a.value);
+      for (const a of doc.body.attributes) document.body.setAttribute(a.name, a.value);   // data-layout etc.
       const scripts = [...doc.querySelectorAll('script')]; scripts.forEach(s => s.remove());
       document.body.innerHTML = doc.body.innerHTML;
       for (const s of scripts) { const n = document.createElement('script'); for (const a of s.attributes) n.setAttribute(a.name, a.value); n.textContent = s.textContent; document.body.appendChild(n); }
@@ -74,129 +71,140 @@ if (CHILD) {
   const inside = (a, b, m = 1) => a.left >= b.left - m && a.right <= b.right + m && a.top >= b.top - m && a.bottom <= b.bottom + m;
   const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
   const tick = ms => new Promise(ok => setTimeout(ok, ms));
-  // wait for two real rendering frames (ResizeObservers are delivered there; the app refits a task later)
-  // Headless virtual time renders rarely (and may stop rendering the iframe altogether), so the app's
-  // ResizeObservers may never hear about a content change. settle() waits up to 2 s for the race panel
-  // to stop overflowing; if it still does, picking the same preset again runs the same fit synchronously.
+  // two real rendering frames plus 300 ms (no preset re-dispatch any more: layouts are pure CSS)
   const settle = async () => {
     await Promise.race([new Promise(ok => nativeRAF(() => nativeRAF(ok))), tick(500)]);
-    const pb = document.querySelector('.dock [data-panel=race] .pb');
-    for (let i = 0; i < 20 && pb && pb.scrollHeight > pb.clientHeight + 1; i++) await tick(100);
-    if (pb && pb.scrollHeight > pb.clientHeight + 1) { $('preset').dispatchEvent(new Event('change')); await tick(50); }
-    await tick(50);
+    await tick(300);
   };
   const vis = el => el && el.offsetParent !== null && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+  const B = { get dataset() { return document.body.dataset; }, get nodeType() { return 1; } };   // body does not exist yet when this script runs
+  const click = id => (typeof id === 'string' ? $(id) : id).click();
+  const key = (code, extra) => dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, ...extra }));
+  const laneRows = () => [...$('board').tBodies[0].rows];
 
   function worst() {   // longest realistic text everywhere
-    set('pstat', 'Honest glitch: GPS glitch · 888.8 s', 'chip on');
-    set('cstat', 'Spoof suspected · 7 of 7 alarming', 'chip alarm');
-    for (const tr of document.querySelectorAll('#board tbody tr')) {
-      const id = tr.querySelector('td b').textContent;
+    set('pstat', 'Spoofing \u00b7 Jump A \u00b7 888.8 s', 'pill spoofing');
+    set('cstat', 'Spoof suspected \u00b7 7 of 7 alarming', 'chip alarm');
+    for (const tr of laneRows()) {
+      const b = tr.querySelector('b'); if (!b) continue;
+      const id = b.textContent;
       set('s-' + id, 'Rising', 'chip warn'); set('d-' + id, '188.8 s'); set('f-' + id, '88');
     }
     set('boardnote', 'Honest flight this track: 88.8 min. Every threshold targets 1 false alarm per 10 min. The white tick on each bar is the alarm line.');
-    set('hudMsg', 'CRASHED · respawning (Enter)', 'hud-msg alarm');
+    set('hudMsg', 'CRASHED \u00b7 respawning (Enter)', 'hud-msg alarm');
     set('hudState', 'CRASHED', 'hud-state crashed');
     set('hudAlt', '188.8'); set('hudSpd', '188'); set('hudThr', '100'); set('hudTime', '88:88'); set('hudHdg', '359');
   }
 
+  const showRace = async () => { if (B.dataset.rp !== 'race') { click(document.querySelector('[data-tab=race]')); } await settle(); };
+
   function raceFit(tag) {
     const p = document.querySelector('[data-panel=race]');
-    if (!p || !p.closest('.dock')) return check(`race-fit ${tag}`, false, 'race panel not docked');
-    const pb = p.querySelector('.pb'), t = $('board'), rows = [...t.tBodies[0].rows];
+    if (!vis(p)) return check(`race-fit ${tag}`, false, 'race panel not visible');
+    const pb = p.querySelector('.pb'), t = $('board'), rows = laneRows();
     const pr = R(pb), cut = rows.filter(r => R(r).bottom > pr.bottom - parseFloat(getComputedStyle(pb).paddingBottom) + 1);
-    const yOver = pb.scrollHeight - pb.clientHeight, xOver = t.offsetWidth - (pb.clientWidth - 24);
-    check(`race-fit ${tag}: ${rows.length} rows visible without scrolling`, yOver <= 1 && !cut.length,
-      `pb ${pb.clientWidth}x${pb.clientHeight}, scroll ${pb.scrollHeight} (+${yOver}px), rows cut: ${cut.map(r => r.cells[0].textContent).join(',') || 'none'}; dock ${p.parentElement.clientHeight}, flex ${[...p.parentElement.querySelectorAll('.panel')].map(x => x.dataset.panel + ':' + x.offsetHeight + '/' + x.style.flexGrow).join(' ')}`);
-    check(`race-fit ${tag}: table not clipped horizontally`, xOver <= 1, `table ${t.offsetWidth} in ${pb.clientWidth - 24}`);
-    const c = document.querySelector('[data-panel=console] canvas');
-    if (c && p.parentElement === c.closest('.dock')) {
+    const yOver = pb.scrollHeight - pb.clientHeight, xOver = t.scrollWidth - t.clientWidth;
+    check(`race-fit ${tag}: ${rows.length} lanes visible without scrolling`, yOver <= 1 && !cut.length,
+      `pb ${pb.clientWidth}x${pb.clientHeight}, scroll ${pb.scrollHeight} (+${yOver}px), cut: ${cut.map(r => r.textContent.slice(0, 3)).join(',') || 'none'}`);
+    check(`race-fit ${tag}: lanes not clipped horizontally`, xOver <= 1 && rows.every(r => r.scrollWidth <= r.clientWidth + 1), `table ${t.scrollWidth} in ${t.clientWidth}`);
+    const c = $('console');
+    if (vis(c)) {
       const ar = c.clientWidth / Math.max(1, c.clientHeight);
-      check(`race-fit ${tag}: console canvas not squeezed (w:h <= 3)`, ar <= 3.001 && c.clientHeight >= 100, `${c.clientWidth}x${c.clientHeight} = ${ar.toFixed(2)}:1`);
+      check(`race-fit ${tag}: console canvas not squeezed (w:h <= 3, h >= 160)`, ar <= 3.001 && c.clientHeight >= 160, `${c.clientWidth}x${c.clientHeight} = ${ar.toFixed(2)}:1`);
     }
-  }
-
-  function header(tag) {
-    const vh = document.querySelector('section.view .vh'), vr = R(vh), bad = [];
-    for (const el of vh.querySelectorAll('b, button, .chip')) {
-      const r = R(el), nm = el.textContent.trim().slice(0, 18);
-      if (!inside(r, vr)) bad.push(`${nm} outside`);
-      if (el.scrollWidth > el.clientWidth + 1) bad.push(`${nm} clipped ${el.scrollWidth}>${el.clientWidth}`);
-      if (lines(el) > 1) bad.push(`${nm} wraps`);
-    }
-    if (vh.scrollWidth > vh.clientWidth + 1) bad.push(`header scrolls ${vh.scrollWidth}>${vh.clientWidth}`);
-    check(`header ${tag}`, !bad.length, `w=${Math.round(vr.width)} h=${Math.round(vr.height)} ${bad.join('; ')}`);
   }
 
   function consoleHead(tag) {
-    const p = document.querySelector('[data-panel=console]'), ph = p.querySelector('.ph'), b = ph.querySelector('b');
-    const tops = new Set([...ph.children].filter(vis).map(el => Math.round(R(el).top + R(el).height / 2)));
-    const kids = [...ph.querySelectorAll('b, .chip, button, label')].filter(vis);
+    const p = document.querySelector('[data-panel=console]');
+    if (!vis(p)) return;
+    const ph = p.querySelector('.ph');
+    const kids = [...ph.querySelectorAll('h2, .ph-act > *, label, button')].filter(vis);
+    const tops = new Set(kids.map(el => Math.round(R(el).top + R(el).height / 2)));
     const bad = kids.filter(el => !inside(R(el), R(ph), 1)).map(el => el.textContent.trim().slice(0, 12));
-    check(`console-hd ${tag}: title not cut`, b.scrollWidth <= b.clientWidth + 1, `"${b.textContent}" ${b.scrollWidth}>${b.clientWidth}`);
-    // one row when the panel is wide; a narrow dock may put the reveal toggle + chip on a second row
-    const wide = p.clientWidth > 600, maxH = wide ? 40 : 62;
-    check(`console-hd ${tag}: ${wide ? 'one row' : '<= 2 rows'}, all inside`, R(ph).height <= maxH && !bad.length, `w=${p.clientWidth} h=${Math.round(R(ph).height)} outside=${bad.join(',') || 'none'}`);
+    check(`console-hd ${tag}: one row, all inside`, R(ph).height <= 40 && !bad.length && tops.size <= 2, `w=${p.clientWidth} h=${Math.round(R(ph).height)} outside=${bad.join(',') || 'none'}`);
   }
 
   function hud(tag) {
-    const cv = document.querySelector('.cv.fpv'), cr = R(cv);
-    const els = ['.hud-hdg', '.hud-time', '.hud-alt', '.hud-thr', '.hud-spd', '.hud-bc', '.hud-msg', '.stick.l', '.stick.r'].map(s => [s, cv.querySelector(s)]).filter(([, e]) => vis(e));
+    const cv = document.querySelector('.cv.fpv'), cr = R(cv), cs = getComputedStyle(document.body);
+    const px = n => parseFloat(cs.getPropertyValue(n)) || 0;
+    const hr = R($('hero'));
+    const safe = { l: hr.left + px('--safe-l'), t: hr.top + px('--safe-t'), r: hr.right - px('--safe-r'), b: hr.bottom - px('--safe-b') };
+    const els = ['.hud-hdg', '.hud-time', '.hud-alt', '.hud-thr', '.hud-spd', '.hud-bc', '.hud-msg', '.stick.l', '.stick.r', '.view-tools'].map(s => [s, cv.querySelector(s)]).filter(([, e]) => vis(e));
+    const glass = ['.topbar', '#strip', '.rseg', '.rstack'].map(s => document.querySelector(s)).filter(vis);
     const bad = [];
     for (let i = 0; i < els.length; i++) {
-      if (!inside(R(els[i][1]), cr, 1)) bad.push(`${els[i][0]} outside view`);
-      for (let j = i + 1; j < els.length; j++) if (overlap(R(els[i][1]), R(els[j][1]))) bad.push(`${els[i][0]}×${els[j][0]}`);
+      const r = R(els[i][1]);
+      if (!inside(r, cr, 1)) bad.push(`${els[i][0]} outside view`);
+      if (r.left < safe.l - 1 || r.top < safe.t - 1 || r.right > safe.r + 1 || r.bottom > safe.b + 1) bad.push(`${els[i][0]} outside safe box`);
+      for (const g of glass) if (overlap(r, R(g))) bad.push(`${els[i][0]} under ${g.className || g.id}`);
+      for (let j = i + 1; j < els.length; j++) if (overlap(r, R(els[j][1]))) bad.push(`${els[i][0]}x${els[j][0]}`);
     }
-    check(`hud ${tag}: no overlaps`, !bad.length, `view ${Math.round(cr.width)}x${Math.round(cr.height)} ${bad.join(', ')}`);
+    check(`hud ${tag}: no overlaps, inside safe box`, !bad.length, `view ${Math.round(cr.width)}x${Math.round(cr.height)} ${bad.join(', ')}`);
   }
 
-  function hint(tag) {
-    const h = document.querySelector('.topbar .hint'), tb = document.querySelector('.topbar');
+  function topbar(tag) {
+    const tb = document.querySelector('.topbar');
     const kids = [...tb.children].filter(vis), bad = kids.filter(el => !inside(R(el), R(tb), 1));
-    check(`hint ${tag}: visible`, vis(h) && R(h).width > 40, vis(h) ? `${Math.round(R(h).width)}px "${h.innerText.replace(/\s+/g, ' ').slice(0, 60)}"` : 'hidden');
-    check(`hint ${tag}: top bar one row, nothing clipped`, !bad.length && tb.scrollWidth <= tb.clientWidth + 1 && (!vis(h) || h.scrollWidth <= h.clientWidth + 1), `topbar h=${Math.round(R(tb).height)} outside: ${bad.map(e => e.className || e.tagName).join(',')}`);
+    const ps = $('pstat');
+    check(`topbar ${tag}: one row, nothing clipped`, !bad.length && tb.scrollWidth <= tb.clientWidth + 1 && ps.scrollWidth <= ps.clientWidth + 1 && lines(ps) === 1 && R(tb).height <= 48,
+      `h=${Math.round(R(tb).height)} outside: ${bad.map(e => e.className || e.id || e.tagName).join(',') || 'none'}; pill ${ps.scrollWidth}/${ps.clientWidth}`);
+  }
+
+  async function strip(tag) {
+    const st = $('strip'), bad = [];
+    for (const s of ['fly', 'armed', 'spoofing', 'detected']) {
+      B.dataset.state = s; await tick(30);
+      const r = R(st);
+      if (r.height > 56.5) bad.push(`${s} h=${Math.round(r.height)}`);
+      if (st.scrollWidth > st.clientWidth + 1) bad.push(`${s} scrolls`);
+      if (!inside(R($('spoof')), r, 1)) bad.push(`${s} #spoof outside`);
+      const tops = new Set([...st.children].filter(vis).filter(e => e.id !== 'attackDrawer').map(e => Math.round(R(e).top + R(e).height / 2)));
+      if (tops.size > 1) bad.push(`${s} wraps`);
+    }
+    B.dataset.state = 'fly';
+    check(`strip ${tag}: one row <= 56px in every data-state`, !bad.length, bad.join('; '));
   }
 
   function legend() {
-    const lg = document.querySelector('section.view .legend');
-    // every text run must follow a swatch (or be a key hint)
-    const runs = []; let sw = false;
-    for (const n of lg.childNodes) {
-      if (n.nodeType === 1 && n.classList.contains('sw')) { sw = true; continue; }
-      if (n.nodeType === 1 && n.tagName === 'KBD') { sw = true; continue; }
-      const t = n.textContent.replace(/[·\s]+/g, ' ').trim();
-      if (t) { runs.push([t.slice(0, 20), sw]); sw = false; }
-    }
-    const bad = runs.filter(r => !r[1]).map(r => r[0]);
-    check('legend: each item has a swatch', !bad.length, bad.length ? `no swatch: ${bad.join(' | ')}` : `${runs.length} items`);
+    const lg = document.querySelector('.view-tools .legend');
+    const sw = lg.querySelectorAll('.sw').length;
+    check('legend: swatches in .view-tools', sw >= 2, `${sw} swatches`);
     check('legend: full text in title', (lg.title || '').length > 20, lg.title ? 'ok' : 'no title');
   }
 
-  function selects(tag) {
+  async function selects(tag) {
+    click('menuBtn'); click('settingsBtn'); await tick(60);   // settingsBtn closes the menu: reopen it for the quality select
     const g = document.createElement('canvas').getContext('2d'), bad = [];
-    for (const s of document.querySelectorAll('.controls select')) {
+    const list = [...document.querySelectorAll('#settings select')];
+    click('settingsClose'); click('menuBtn'); await tick(60);
+    list.push($('quality'));
+    click('settingsBtn'); await tick(60);
+    for (const s of list) {
       if (!vis(s)) continue;
       const cs = getComputedStyle(s);
       g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       const txt = s.options[s.selectedIndex] ? s.options[s.selectedIndex].text : '';
-      const need = Math.ceil(Math.max(0, ...[...s.options].map(o => g.measureText(o.text).width)) * 1.06) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 20;  // + native arrow; x1.06: IBM Plex Sans 500 is up to 5.3% wider than the fallback font (measured)
+      const need = Math.ceil(Math.max(0, ...[...s.options].map(o => g.measureText(o.text).width)) * 1.06) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 20;
       if (need > s.clientWidth + 1) bad.push(`#${s.id} "${txt}" needs ${need} has ${s.clientWidth}`);
     }
-    check(`selects ${tag}: option text fits`, !bad.length, bad.join('; ') || [...document.querySelectorAll('.controls select')].map(s => `#${s.id} ${s.clientWidth}px`).join(' '));
+    click('settingsClose'); await tick(30);
+    check(`selects ${tag}: option text fits`, !bad.length, bad.join('; ') || list.map(s => `#${s.id} ${s.clientWidth}px`).join(' '));
   }
 
   function a11y() {
-    const unnamed = [...document.querySelectorAll('input[type=range]')].filter(i => !(i.labels && i.labels.length) && !i.getAttribute('aria-label') && !i.getAttribute('aria-labelledby'));
-    check('a11y: every range slider has a label', !unnamed.length, unnamed.map(i => '#' + i.id).join(',') || `${document.querySelectorAll('input[type=range]').length} sliders labelled`);
-    const nameOf = i => i.labels && i.labels.length ? i.labels[0].textContent.replace(/\s+/g, ' ').trim() : '';
     const sl = [...document.querySelectorAll('input[type=range]')];
+    const nameOf = i => i.labels && i.labels.length ? i.labels[0].textContent.replace(/\s+/g, ' ').trim() : (i.getAttribute('aria-label') || '');
+    check('a11y: every range slider has a label', sl.every(i => nameOf(i)), sl.filter(i => !nameOf(i)).map(i => '#' + i.id).join(',') || `${sl.length} sliders labelled`);
     check('a11y: slider names are distinct', new Set(sl.map(nameOf)).size === sl.length, sl.map(nameOf).join(' | '));
-    const live = ['cstat'].map($).filter(el => el && (el.getAttribute('role') === 'status' || el.getAttribute('aria-live')));
-    check('a11y: spoof status (#cstat) is a live region', live.length === 1, live.length ? 'role=' + live[0].getAttribute('role') : 'missing');
-    const x = [...document.querySelectorAll('.panel .ph .x')].map(b => b.getAttribute('aria-label'));
-    check('a11y: panel close buttons have distinct names', new Set(x).size === x.length, x.join(' | '));
+    const cs = $('cstat');
+    check('a11y: #cstat is a live region', cs.getAttribute('role') === 'status' || !!cs.getAttribute('aria-live'), cs.getAttribute('role') || 'missing');
+    const tabs = [...document.querySelectorAll('.tab')], names = tabs.map(t => t.textContent.trim());
+    const pressed = tabs.filter(t => t.getAttribute('aria-pressed') === 'true').length;
+    check('a11y: tab names distinct, one pressed (none in cinematic)', new Set(names).size === names.length && pressed === (B.dataset.rp === 'none' ? 0 : 1), `${names.join('|')} pressed=${pressed}`);
     const cvs = [...document.querySelectorAll('canvas[aria-label]')].filter(c => c.getAttribute('role') !== 'img');
     check('a11y: labelled canvases are role=img', !cvs.length, cvs.map(c => '#' + c.id).join(',') || 'ok');
+    const dl = [...document.querySelectorAll('dialog')].filter(d => !d.getAttribute('aria-labelledby') || !$(d.getAttribute('aria-labelledby')));
+    check('a11y: dialogs labelled', !dl.length && document.querySelectorAll('dialog').length === 2, dl.map(d => '#' + d.id).join(',') || 'ok');
   }
 
   function touch() {
@@ -218,44 +226,96 @@ if (CHILD) {
     const rp = ratio(over(cp, ground), ground);
     check('contrast: HUD labels >= 4.5:1 on ground/horizon', rk >= 4.5, rk.toFixed(2) + ':1');
     check('contrast: stick pad border >= 3:1 on ground', rp >= 3, rp.toFixed(2) + ':1');
+    const rs = getComputedStyle(document.body), glass = rgba(rs.getPropertyValue('--glass').trim().startsWith('rgb') ? rs.getPropertyValue('--glass') : '0,0,0,1'), ink = document.createElement('i');
+    ink.style.color = rs.getPropertyValue('--ink'); document.body.appendChild(ink);
+    const ic = rgba(getComputedStyle(ink).color); ink.remove();
+    const rg = ratio(over(ic, over(glass, [255, 255, 255])), over(glass, [255, 255, 255]));
+    check('contrast: --ink on --glass over white >= 4.5:1', rg >= 4.5, rg.toFixed(2) + ':1');
   }
+
+  async function cycle() {
+    const names = { mission: 'Mission control', cinematic: 'Cinematic', split: 'Split telemetry' }, bad = [];
+    const expect = l => { if (B.dataset.layout !== l || $('layoutBtn').textContent.trim() !== names[l]) bad.push(`want ${l} got ${B.dataset.layout}/${$('layoutBtn').textContent.trim()}`); };
+    expect('mission');
+    for (const l of ['cinematic', 'split', 'mission']) { click('layoutBtn'); await tick(30); expect(l); }
+    for (const l of ['cinematic', 'split', 'mission']) { key('KeyL'); await tick(30); expect(l); }
+    click('layoutBtn'); await tick(30);   // cinematic
+    click('menuBtn'); click('saveLayout'); await tick(30);
+    const stored = JSON.parse(localStorage.getItem('sdb.view.v3') || 'null');
+    if (!stored || stored.layout !== 'cinematic') bad.push('saved default not stored: ' + JSON.stringify(stored));
+    check('cycle: button and L go mission, cinematic, split, mission; default saved', !bad.length, bad.join('; ') || 'ok');
+  }
+
+  async function chrome() {
+    const bad = [], alarmOk = '.warn,.alarm,.hot,.pill.detected,#log .fa .hit';
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    for (let n; (n = walker.nextNode());) {
+      const el = n.parentElement;
+      if (!n.textContent.trim() || seen.has(el) || !vis(el) || el.closest('.cv.fpv, script, style, dialog:not([open])')) continue;
+      seen.add(el);
+      const fs = getComputedStyle(el).fontSize;
+      if (fs !== '11px' && fs !== '13px') bad.push(`${el.tagName}.${el.className || el.id} ${fs}`);
+    }
+    check('chrome: visible non-HUD text is 11 or 13 px', !bad.length, bad.slice(0, 8).join('; ') || `${seen.size} elements`);
+    const col = n => { const e = document.createElement('i'); e.style.color = getComputedStyle(document.body).getPropertyValue(n); document.body.appendChild(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+    const warn = col('--warn'), alarm = col('--alarm'), off = [];
+    for (const el of document.querySelectorAll('body *')) {
+      if (!vis(el) || el.closest('.cv.fpv, .hud') || el.matches(alarmOk) || el.closest(alarmOk)) continue;
+      const cs = getComputedStyle(el);
+      for (const p of ['color', 'backgroundColor', 'borderTopColor']) if (cs[p] === warn || cs[p] === alarm) { off.push(`${el.tagName}.${el.className || el.id} ${p}`); break; }
+    }
+    check('chrome: --warn/--alarm only on the alarm list', !off.length, off.slice(0, 6).join('; ') || 'ok');
+    // Esc closes menu, drawer, dialog (in that order)
+    click('menuBtn'); click('attackBtn'); $('howto').show();
+    await tick(30);
+    const seq = [];
+    click('menuBtn'); if ($('menu').hidden) click('menuBtn');
+    key('Escape'); seq.push($('menu').hidden);
+    key('Escape'); seq.push(B.dataset.drawer === '');
+    key('Escape'); seq.push(!$('howto').open);
+    check('chrome: Esc closes menu, drawer, dialog', seq.every(Boolean), seq.join(','));
+  }
+
+  async function intro() {
+    const d = $('howto'), a = d.open;
+    click('howClose'); await tick(30);
+    check('intro: shown on first run, closed by Start flying', a && !d.open && !!localStorage.getItem('sdb.intro.v1'), `open at start=${a}, after=${d.open}`);
+  }
+  function intro2() { check('intro: not shown on reload', !$('howto').open, 'open=' + $('howto').open); }
 
   async function run() {
     await tick(100);
-    const c = q.get('case') || '';
+    const c = q.get('case') || '', m = c.match(/^(mission|cinematic|split)-(\d+)/);
     try {
       worst();
-      await settle();           // let ResizeObservers refit after the content change
-      if (c.startsWith('pilot-')) {
-        raceFit('worst');
-        // pad the board to 8 detectors (room for one more than the original 7)
+      await settle();
+      if (m) {
+        const wide = +m[2] === 1280;
+        if (m[1] === 'cinematic') await showRace(); else await settle();
+        raceFit(c);
         const tb = $('board').tBodies[0], extra = [];
         while (tb.rows.length < 8) {
           const r = tb.rows[tb.rows.length - 1].cloneNode(true);
           r.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
-          r.cells[0].innerHTML = `<b>D${tb.rows.length + 1}</b>Packet consistency`;
+          const b = r.querySelector('b'); if (b) b.textContent = `D${tb.rows.length + 1}`;
           tb.appendChild(r); extra.push(r);
         }
-        if (extra.length) {
-          await settle();
-          raceFit('worst, padded to 8 rows'); extra.forEach(r => r.remove()); await settle(); }
+        if (extra.length) { await settle(); raceFit(c + ', padded to 8'); extra.forEach(r => r.remove()); await settle(); }
+        click(document.querySelector('[data-tab=console]')); await settle();
         consoleHead(c);
-        selects(c);
-        hint(c);
-        hud(c);
-        header(c);
+        if (B.dataset.layout === 'cinematic') click(document.querySelector('[data-tab=console]')); else click(document.querySelector('[data-tab=race]'));
+        await settle();
+        hud(c); topbar(c); await strip(c);
+        if (m[1] === 'mission' && wide) { legend(); a11y(); contrast(); await selects(c); }
+        if (m[1] === 'cinematic' && wide) a11y();
+        if (m[1] === 'mission' && m[2] === '1280') await chrome();
       }
-      if (c === 'pilot-1280') { legend(); a11y(); contrast(); }
-      if (/^(analysis|race|learn|study)-/.test(c)) { hud(c); header(c); }
-      if (c.startsWith('analysis-')) {
-        const pb = document.querySelector('[data-panel=race] .pb'), t = $('board');
-        check(`race-fit ${c}: table not clipped horizontally`, t.offsetWidth <= pb.clientWidth - 24 + 1, `table ${t.offsetWidth} in ${pb.clientWidth - 24}`);
-      }
-      if (c === 'header-widths') {
-        const v = document.querySelector('section.view');
-        for (const w of [560, 480, 420, 360, 300]) { v.style.width = w + 'px'; v.style.justifySelf = 'start'; await tick(50); header(`at ${w}px`); }
-      }
-      if (c === 'narrow-800') { touch(); header(c); }
+      if (c === 'narrow-800') { touch(); topbar(c); }
+      if (c === 'cycle') await cycle();
+      if (c === 'alias') check('cycle: ?layout=pilot maps to mission', B.dataset.layout === 'mission', B.dataset.layout);
+      if (c === 'intro') await intro();
+      if (c === 'intro2') intro2();
     } catch (e) { check('test code', false, e.stack); }
     window.__ui.results = res; window.__ui.done = true;
   }
@@ -264,19 +324,17 @@ if (CHILD) {
 
 // ======================= parent: run every case in an iframe =======================
 const CASES = [
-  ['pilot-1280', 1280, 720, 'pilot'], ['pilot-1366', 1366, 768, 'pilot'], ['pilot-1440', 1440, 900, 'pilot'],
-  ['pilot-1920', 1920, 1080, 'pilot'], ['pilot-2560', 2560, 1400, 'pilot'],
-  ['analysis-1280', 1280, 720, 'analysis'], ['race-1280', 1280, 720, 'race'], ['learn-1280', 1280, 720, 'learn'],
-  ['study-1280', 1280, 720, 'study'], ['analysis-1440', 1440, 900, 'analysis'],
-  ['header-widths', 1440, 900, 'flight'], ['narrow-800', 800, 1000, 'pilot']
+  ...['mission', 'cinematic', 'split'].flatMap(l => [[1280, 720], [1440, 900], [1920, 1080]].map(([w, h]) => [`${l}-${w}`, w, h, l])),
+  ['mission-2560', 2560, 1400, 'mission'], ['narrow-800', 800, 1000, 'mission'],
+  ['cycle', 1440, 900, 'mission'], ['alias', 1280, 720, 'pilot'], ['intro', 1280, 720, 'mission', true], ['intro2', 1280, 720, 'mission', true]
 ].filter(c => !q.get('only') || q.get('only').split(',').includes(c[0]));
 
 addEventListener('DOMContentLoaded', async () => {
   const out = document.getElementById('self'), all = [];
-  const one = ([name, w, h, layout]) => new Promise(ok => {
+  const one = ([name, w, h, layout, withIntro]) => new Promise(ok => {
     const f = document.createElement('iframe');
     f.style.cssText = `width:${w}px;height:${h}px;border:0;position:absolute;left:0;top:0`;
-    f.src = `ui-layout.html?child=1&case=${name}&layout=${layout}`;
+    f.src = `ui-layout.html?child=1&case=${name}&layout=${layout}${withIntro ? '' : '&intro=0'}`;
     document.body.appendChild(f);
     const t0 = Date.now();
     const poll = setInterval(() => {
@@ -291,7 +349,7 @@ addEventListener('DOMContentLoaded', async () => {
     }, 100);
   });
   for (const c of CASES) await one(c);
-  out.textContent = all.map(x => `${x.ok ? 'PASS' : 'FAIL'} [${x.case}] ${x.name} — ${x.detail}`).join('\n');
+  out.textContent = all.map(x => `${x.ok ? 'PASS' : 'FAIL'} [${x.case}] ${x.name} \u2014 ${x.detail}`).join('\n');
   const bad = all.filter(x => !x.ok);
   document.title = bad.length ? `FAIL (${bad.length}/${all.length}): ` + bad.map(x => `[${x.case}] ${x.name}`).join(' ;; ') : `ALL PASS ui-layout: ${all.length} checks in ${CASES.length} cases`;
 });

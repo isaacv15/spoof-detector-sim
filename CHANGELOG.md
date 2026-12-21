@@ -133,3 +133,10 @@ Committed as a checkpoint on request while agents were still working; the unit t
 
 ## 17. 3-D detection console (2026-12-21), v17
 - js/console3d.js + a 2D/3D toggle: orbit/zoom, receivers, azimuth+elevation bearing rays, tag trail, KF3D and D8 (BiasEKF) estimates with 2-sigma ellipsoids. The true position and tag-to-truth line only appear with "Reveal truth" on. 30 Hz cap, pauses when hidden. tests/console3d.html (16 checks); 21/21 tests.
+
+## 18. UI redesign: three layouts (2026-12-21), v18
+- Spec: docs/UI-SPEC.md. One markup, three layouts (Mission control, Cinematic, Split) chosen by body data-layout; the Layout button / L key cycles them. Free docking removed; js/layout.js is ~120 lines.
+- New top bar (Beginner/FPV chips, status pill, one menu), right-panel segmented control (Race, Console, Inspect, Log, Benchmark), race lanes ordered by finish, bottom strip with the Fly/Armed/Spoofing/Detected flow, Attack and Settings drawers, first-run How it works dialog, 3D console by default.
+- css/tokens.css (8 px grid, two type sizes, one cyan accent, red/amber only for alarms); css/style.css and css/fpv.css rewritten.
+- tests/ui-layout.html rewritten (127 checks, 15 cases); mainflow/console3d/inspector updated; run.sh budgets raised for the heavier layout page. 21/21.
+- Stashed, not included: TF-20 obstacle collision and TF-49/50 stick pad (they break autopilot3d, the bench and sticks S15/S16 until updated).

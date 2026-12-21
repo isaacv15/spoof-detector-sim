@@ -1,0 +1,27 @@
+/* Design tokens (docs/UI-SPEC.md). style.css and fpv.css use only these. */
+:root{
+  color-scheme:dark;
+  /* space: 8 px grid (--s0 for icon gaps only) */
+  --s0:4px;--s1:8px;--s2:16px;--s3:24px;--s4:32px;
+  /* heights */
+  --h-bar:40px;--h-ctl:32px;--h-strip:56px;--h-lane:24px;--h-sm:24px;
+  /* type: two sizes */
+  --fs:13px;--lh:20px;--fs-s:11px;--lh-s:16px;
+  --font-sans:"IBM Plex Sans",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,monospace;
+  /* ui colour */
+  --bg:#0b1014;--surface:#11181d;--surface-2:#172027;--line:#223039;--ink:#e6ebee;--mute:#8c9ba4;
+  --accent:#5cc8da;--accent-ink:#071318;
+  --warn:#f0b44c;--alarm:#ff5148;
+  /* data colour (canvas legends, pad dot) */
+  --data-tag:#ff6b57;--data-est:#5cc8da;--data-drone:#7c8a92;
+  /* surfaces */
+  --r:6px;--r2:10px;
+  --shadow:0 8px 24px rgba(0,0,0,.45);
+  --glass:rgba(10,14,17,.80);--blur:blur(10px);
+  --t:160ms ease-out;
+  /* HUD safe box (set per layout) */
+  --safe-t:0px;--safe-r:0px;--safe-b:0px;--safe-l:0px;
+  --sheet-w:min(400px,36vw);
+}
+body[data-quality=low]{--glass:var(--surface);--blur:none}

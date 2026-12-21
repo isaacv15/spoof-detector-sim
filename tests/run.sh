@@ -156,8 +156,8 @@ if [ "$BROWSER" = 1 ]; then
       page inspector  tests/inspector.html                      1440,900  30000 120
       page fpv-e2e    tests/fpv-e2e.html                        1440,900  3000  90
       page input-keys tests/input-keys.html                     1440,900  8000  200
-      page mainflow   tests/mainflow.html                       1440,900  30000 120
-      page ui-layout  tests/ui-layout.html                      2560,1400 60000 400
+      page mainflow   tests/mainflow.html                       1440,900  60000 300
+      page ui-layout  tests/ui-layout.html                      2560,1400 150000 600
       page smoke-1440 "tests/smoke.html?layout=pilot"           1440,900  30000 400
       page smoke-2560 "tests/smoke.html?layout=pilot"           2560,1400 30000 400
       wait $PAGE_PIDS          # not a bare wait: that would also wait for the server

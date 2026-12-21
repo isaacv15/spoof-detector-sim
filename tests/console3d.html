@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>NOT RUN</title>
-<!-- 3-D console test: toggles the console to 3-D, checks receivers, az+el rays, tags, KF3D/D8 ellipsoids, truth only when revealed, 30 Hz limit, orbit/zoom, no geometry growth. Same loader as inspector.html. -->
+<!-- 3-D console test: checks the console is 3-D by default, toggles 2-D/3-D, checks receivers, az+el rays, tags, KF3D/D8 ellipsoids, truth only when revealed, 30 Hz limit, orbit/zoom, no geometry growth. Same loader as inspector.html. -->
 <style>#self{font:12px/1.5 monospace;white-space:pre-wrap;margin:0}</style>
 <script>
 window.requestAnimationFrame = () => 0;           // no drawing: the test advances the sim itself
@@ -56,9 +56,11 @@ window.cancelAnimationFrame = () => {};
     const $ = s => document.querySelector(s);
     A.seed(7); A.S.drone.reset(400, 250, 30); for (let k = 0; k < 30; k++) A.advance(DT, NEUTRAL); A.resetTrack(true);
     for (let k = 0; k < 60 * 12; k++) A.advance(DT, NEUTRAL);
-    check('2-D console shown by default', $('#console').style.display !== 'none' && !A.c3);
+    check('3-D console shown by default', !!A.c3 && $('#c3dBtn').getAttribute('aria-pressed') === 'true' && $('#console').style.display === 'none' && A.c3.canvas.style.display !== 'none');
     $('#c3dBtn').click();
-    check('toggle creates 3-D console', !!A.c3 && $('#c3dBtn').getAttribute('aria-pressed') === 'true' && $('#console').style.display === 'none');
+    check('click switches to 2-D', $('#console').style.display !== 'none' && $('#c3dBtn').getAttribute('aria-pressed') === 'false' && A.c3.canvas.style.display === 'none');
+    $('#c3dBtn').click();
+    check('click switches back to 3-D', $('#c3dBtn').getAttribute('aria-pressed') === 'true' && $('#console').style.display === 'none');
     const c = A.c3; if (!c) return;
     let t = 1e6;
     check('renders a frame', A.feed3d(t, A.S.drone.state()) === true && c.frames === 1);

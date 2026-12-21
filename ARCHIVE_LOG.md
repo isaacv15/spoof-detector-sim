@@ -149,3 +149,4 @@ results page for the LinkedIn post.
 - 2026-12-21: v15 per-mode calibration wired into main.js, elevation angles (D6/D8), BiasEKF near-receiver inflation; 19/19.
 - 2026-12-21: v16 detector inspector + explain.js (ELI5/math); docs/IDEAS.md written; 20/20.
 - 2026-12-21: v17 3-D detection console; 21/21.
+- 2026-12-21: v18 UI redesign: three layouts (mission/cinematic/split), tokens, top bar, race lanes, drawers; 21/21.

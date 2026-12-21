@@ -98,7 +98,7 @@ function resetTrack(clearCounts) {
   S.bank = new DetectorBank(h, detOpts());
   if (c3) c3.clearTrack();
   S.prevAl = {}; S.held = {}; S.onsetAl = {}; S.first = {}; S.reports = []; S.est = []; S.lastFrame = null; S.stats = null;
-  if (clearCounts) { S.fa = {}; S.honestT = 0; }
+  if (clearCounts) { S.fa = {}; S.honestT = 0; S.lastFirst = null; S.lastElapsed = 0; }
   if (S.atk) { S.atk = null; syncSpoofBtn(); }
   consoleDirty = true;
   updateBoard();
@@ -108,9 +108,11 @@ function resetTrack(clearCounts) {
 // A detector that was already alarming when the spoof started and never cleared is not a catch.
 function endAttack() {
   const ty = S.atk.type;
+  const elapsed = S.t - S.tOn;
   S.atk = null;
   syncSpoofBtn();
   if (!ATTACKS[ty].spoof) { log('GPS glitch cancelled'); return false; }
+  S.lastFirst = { ...S.first }; S.lastElapsed = elapsed;   // the finished race stays drawn after resetTrack
   S.lastRace = {};
   const hits = [], miss = [], held = [];
   for (const d of DETECTORS) {
@@ -128,7 +130,7 @@ function toggleSpoof() {
     if (endAttack()) { resetTrack(false); log('Spoof stopped. Track restarted as a new contact.'); }
   } else {
     S.atk = makeAttack(opts.attack, opts, rng, S.drone.state());
-    S.tOn = S.t; S.first = {}; S.lastRace = null;
+    S.tOn = S.t; S.first = {}; S.lastRace = null; S.lastFirst = null; S.lastElapsed = 0;
     // Snapshot which detectors are alarming right now: they only score once they have cleared first.
     for (const d of DETECTORS) S.held[d.id] = S.onsetAl[d.id] = !!S.prevAl[d.id];
     log(`${ATTACKS[opts.attack].name} started`, 'on');
@@ -203,18 +205,26 @@ function onPacket() {
 // ---------- scoreboard ----------
 // Packets only mark the board dirty; the frame loop redraws it once, with the other DOM writes.
 let boardDirty = false;
+let lanes = [];                           // [{id, tr, fill}] cached at build time
 function buildBoard() {
-  $('board').tBodies[0].innerHTML = DETECTORS.map(d => `<tr>
+  $('board').tBodies[0].innerHTML = DETECTORS.map(d => `<tr class="lane" data-id="${d.id}">
     <td title="${d.note}"><b>${d.id}</b>${d.name}</td>
+    <td><div class="track"><i class="tfill" id="t-${d.id}"></i></div><div class="bar"><i id="b-${d.id}"></i><span></span></div></td>
     <td><span class="chip" id="s-${d.id}">Clear</span></td>
-    <td><div class="bar"><i id="b-${d.id}"></i><span></span></div></td>
     <td class="num" id="d-${d.id}">–</td>
     <td class="num" id="f-${d.id}">0</td></tr>`).join('');
+  lanes = DETECTORS.map(d => ({ id: d.id, tr: $('t-' + d.id).closest('tr'), fill: $('t-' + d.id) }));
 }
 
 function updateBoard() {
   if (!h) return;
   const spoofOn = !!(S.atk && ATTACKS[S.atk.type].spoof);
+  const held = !spoofOn && !!S.lastFirst;
+  const first = spoofOn ? S.first : held ? S.lastFirst : {};
+  const elapsed = spoofOn ? S.t - S.tOn : held ? S.lastElapsed : 0;
+  setText($('raceT'), spoofOn || held ? elapsed.toFixed(1) + ' s' : '–');
+  const re = $('raceEmpty'); if (re && re.hidden !== (spoofOn || held)) re.hidden = spoofOn || held;
+  const fired = DETECTORS.filter(d => first[d.id] !== undefined).sort((a, b) => first[a.id] - first[b.id]).map(d => d.id);
   for (const d of DETECTORS) {
     const r = S.stats ? S.stats[d.id] / h[d.id] : 0;
     const bar = $('b-' + d.id);
@@ -223,20 +233,37 @@ function updateBoard() {
     const chip = $('s-' + d.id);
     setText(chip, r >= 1 ? 'Alarm' : r >= 0.6 ? 'Rising' : 'Clear');
     setClass(chip, 'chip' + (r >= 1 ? ' alarm' : r >= 0.6 ? ' warn' : ''));
-    const f = S.first[d.id];
+    const f = first[d.id];
     setText($('d-' + d.id), f !== undefined ? f.toFixed(1) + ' s' : spoofOn ? (S.held[d.id] ? 'already alarming' : '…') : S.lastRace ? S.lastRace[d.id] : '–');
     setText($('f-' + d.id), S.fa[d.id] || 0);
+  }
+  const Tm = CFG.bench.Tmax;
+  for (const L of lanes) {
+    const f = first[L.id];
+    setWidth(L.fill, (Math.min(1, (f !== undefined ? f : elapsed) / Tm) * 100).toFixed(1) + '%');
+    setClass(L.fill, f !== undefined ? 'tfill done' : 'tfill');
+    const k = fired.indexOf(L.id), ord = String(k >= 0 ? k : fired.length + DETECTORS.findIndex(d => d.id === L.id));
+    if (L.tr.style.order !== ord) L.tr.style.order = ord;
   }
   setText($('boardnote'), `Honest flight this track: ${(S.honestT / 60).toFixed(1)} min. Every threshold targets ${fmtFA()}. The white tick on each bar is the alarm line.`);
 }
 
-function updateChips() {
+// Display-only state for the CSS: body[data-state] and the topbar pill. Gates nothing.
+function syncState() {
+  const sp = !!(S.atk && ATTACKS[S.atk.type].spoof);
+  const det = !!S.atk && sp && S.first.D7 !== undefined;
+  const st = S.atk ? (det ? 'detected' : 'spoofing') : (!S.bank.kf.ready || S.bank.n <= CFG.det.warmup) ? 'fly' : 'armed';
+  const b = document.body;
+  if (b.dataset.state !== st) b.dataset.state = st;
   const p = $('pstat');
-  if (S.atk) {
-    const sp = ATTACKS[S.atk.type].spoof;
-    setText(p, `${sp ? 'Spoofing' : 'Honest glitch'}: ${ATTACKS[S.atk.type].name} · ${(S.t - S.tOn).toFixed(1)} s`);
-    setClass(p, 'chip on');
-  } else { setText(p, 'Broadcast honest'); setClass(p, 'chip'); }
+  if (!S.atk) { setText(p, 'Honest'); setClass(p, 'pill honest'); }
+  else if (det) { setText(p, `Detected · ${S.first.D7.toFixed(1)} s`); setClass(p, 'pill detected'); }
+  else if (sp) { setText(p, `Spoofing · ${ATTACKS[S.atk.type].name} · ${(S.t - S.tOn).toFixed(1)} s`); setClass(p, 'pill spoofing'); }
+  else { setText(p, `GPS glitch · ${(S.t - S.tOn).toFixed(1)} s`); setClass(p, 'pill glitch'); }
+}
+
+function updateChips() {
+  syncState();
   const c = $('cstat');
   if (!S.stats) { setText(c, S.lastFrame ? 'Acquiring track' : 'Waiting for packets'); setClass(c, 'chip'); return; }
   let n = 0;
@@ -283,6 +310,7 @@ function respawn() {
   newContact('Respawned. Track restarted as a new contact.');
 }
 
+const layout = initLayout($);
 const sticks = new Sticks({
   leftPad: $('padL'), rightPad: $('padR'),
   onKey: e => {
@@ -294,6 +322,8 @@ const sticks = new Sticks({
     if (e.code === 'KeyC') { setCam(S.cam === 'fpv' ? 'chase' : 'fpv'); return true; }
     if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') { respawn(); return true; }
     if (e.code === 'KeyF') { perf.toggle(); return true; }
+    if (e.code === 'KeyL') { layout.cycle(); return true; }
+    if (e.code === 'Slash' && e.shiftKey) { layout.keys(); return true; }
     if (e.code === 'KeyQ') { const k = Object.keys(QUALITY); setQuality(k[(k.indexOf(quality) + 1) % k.length]); log(`Quality: ${QUALITY[quality].name}`); return true; }
     return false;
   }
@@ -343,6 +373,7 @@ function setQuality(q) {
   quality = q;
   try { localStorage.setItem(QKEY, q); } catch { /* private mode */ }
   $('quality').value = q;
+  document.body.dataset.quality = q;
   document.querySelector('.cv.fpv').classList.toggle('q-low', q === 'low');
   cv.dprCap = q === 'low' ? 1 : 2;
   if (!pv) return;
@@ -424,7 +455,8 @@ function loop(now) {
   // The console shows only received packets, so it changes when one arrives (or on resize, or while
   // the moving truth marker is shown). Redrawing it every frame was 30× more work than needed at 2 Hz.
   const truth = REVEAL.checked;
-  if (c3 && $('c3dBtn').getAttribute('aria-pressed') === 'true') feed3d(now, st);
+  if (!layout.consoleShown()) { /* console panel hidden: draw nothing */ }
+  else if (c3 && $('c3dBtn').getAttribute('aria-pressed') === 'true') feed3d(now, st);
   else if (cv.resize() || consoleDirty || truth || truth !== S.truthShown) {
     consoleDirty = false; S.truthShown = truth;
     drawConsole(cv, {
@@ -547,12 +579,14 @@ function renderBench(res, src) {
 }
 
 // ---------- start ----------
-initLayout($);
+addEventListener('sdb:layout', () => { consoleDirty = true; });
 $('quality').value = quality;
 $('quality').addEventListener('change', e => setQuality(e.target.value));
 document.querySelector('.cv.fpv').classList.toggle('q-low', quality === 'low');
 const insp = new Inspector($('inspect'));
 buildBoard();
+document.body.dataset.quality = quality;
+set3d(true);                               // 3-D console by default; a WebGL failure leaves 2-D
 pickAttack(opts.attack);
 calibrate('auto');
 setMode('beginner');
@@ -560,7 +594,7 @@ log('Calibrated. W climbs, arrows move, M switches to FPV mode.');
 // Test hook for tests/mainflow.html: live state plus the actions that page drives (advance replaces the
 // frame loop there, seed makes a run repeatable). The app itself never uses it.
 window.__sdb = {
-  S, rec, opts, insp, advance, feed3d, set3d, get c3() { return c3; }, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts, setMode,
+  S, rec, opts, insp, advance, feed3d, set3d, get c3() { return c3; }, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts, setMode, syncState, updateBoard,
   get h() { return h; }, get hm() { return hm; }, get honestCol() { return honestCol; }, seed: s => { rng = makeRng(s); }
 };
 requestAnimationFrame(loop);

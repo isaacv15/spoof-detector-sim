@@ -8,9 +8,9 @@
 }
 
 /* ---------- stick pads ---------- */
-.stick{position:absolute;bottom:var(--edge);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:3;user-select:none;-webkit-user-select:none}
-.stick.l{left:var(--edge)}
-.stick.r{right:var(--edge)}
+.stick{position:absolute;bottom:calc(var(--edge) + var(--safe-b));display:flex;flex-direction:column;align-items:center;gap:4px;z-index:3;user-select:none;-webkit-user-select:none}
+.stick.l{left:calc(var(--edge) + var(--safe-l))}
+.stick.r{right:calc(var(--edge) + var(--safe-r))}
 .pad{position:relative;width:var(--pad);height:var(--pad);border:1px solid rgba(231,236,239,.7);border-radius:10px;
   background:
     linear-gradient(rgba(154,168,176,.28),rgba(154,168,176,.28)) center/1px 100% no-repeat,
@@ -18,14 +18,14 @@
     rgba(15,20,23,.48);
   backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
   touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
-.pad.held{cursor:grabbing;border-color:var(--est);background-color:rgba(15,20,23,.62)}
+.pad.held{cursor:grabbing;border-color:var(--data-est);background-color:rgba(15,20,23,.62)}
 /* travel = half the pad minus the dot radius, so the dot stays inside the square at full deflection */
 .pad .dot{--travel:calc((var(--pad) - var(--dot)) / 2 - 2px);position:absolute;left:50%;top:50%;width:var(--dot);height:var(--dot);
-  border-radius:50%;background:var(--tag);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 10px rgba(255,107,87,.45);pointer-events:none;opacity:.6;transition:opacity .12s;
+  border-radius:50%;background:var(--data-tag);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 10px rgba(255,107,87,.45);pointer-events:none;opacity:.6;transition:opacity .12s;
   transform:translate(-50%,-50%) translate(calc(var(--sx,0) * var(--travel)),calc(var(--sy,0) * var(--travel) * -1));will-change:transform}
-.pad.held .dot{opacity:1;background:var(--est);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 12px rgba(92,200,218,.55)}
+.pad.held .dot{opacity:1;background:var(--data-est);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 12px rgba(92,200,218,.55)}
 /* acro: the throttle axis doesn't centre, so mark its zero at the bottom edge */
-.pad[data-mode=acro]#padL::after{content:"";position:absolute;left:18%;right:18%;bottom:6px;height:2px;border-radius:1px;background:var(--tag);box-shadow:0 0 0 1px rgba(15,20,23,.6)}
+.pad[data-mode=acro]#padL::after{content:"";position:absolute;left:18%;right:18%;bottom:6px;height:2px;border-radius:1px;background:var(--data-tag);box-shadow:0 0 0 1px rgba(15,20,23,.6)}
 .stick .lbl{font:500 10.5px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;color:var(--osd);text-shadow:var(--osd-shadow);white-space:nowrap}
 
 /* ---------- OSD (never takes input) ----------
@@ -34,7 +34,7 @@
      right edge  altitude         centre      crosshair (+ message under it)
      above left pad  throttle     above right pad  speed
      bottom centre   mode badge + armed / crashed flag */
-.hud{--above:calc(var(--edge) + var(--pad) + 22px);position:absolute;inset:0;z-index:2;pointer-events:none;
+.hud{--above:calc(var(--edge) + var(--pad) + 22px);position:absolute;inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);z-index:2;pointer-events:none;
   font:500 12px "IBM Plex Mono",ui-monospace,monospace;color:var(--osd);text-shadow:var(--osd-shadow);font-variant-numeric:tabular-nums}
 .hud .k{color:rgba(231,236,239,.9);font-size:10.5px;letter-spacing:.08em;margin-right:5px}
 .hud .u{color:rgba(231,236,239,.9);font-size:10.5px;margin-left:3px}
@@ -47,15 +47,15 @@
 /* throttle: label + horizontal bar the width of the pad, just above the left pad */
 .hud-thr{position:absolute;left:var(--edge);bottom:var(--above);width:var(--pad)}
 .hud-thr .rail{height:5px;margin-top:3px;border-radius:3px;background:rgba(15,20,23,.5);border:1px solid rgba(231,236,239,.35);overflow:hidden}
-.hud-thr .rail i{display:block;height:100%;width:0;background:var(--tag)}
+.hud-thr .rail i{display:block;height:100%;width:0;background:var(--data-tag)}
 .hud-spd{position:absolute;right:var(--edge);bottom:var(--above);width:var(--pad);text-align:right}
 
 .hud-bc{position:absolute;left:50%;bottom:var(--edge);transform:translateX(-50%);display:flex;gap:6px;align-items:center}
 .hud-badge,.hud-state{padding:1px 8px;border-radius:999px;font-size:11px;letter-spacing:.08em;border:1px solid rgba(231,236,239,.5);background:rgba(15,20,23,.5);text-shadow:none;white-space:nowrap}
-.hud-badge{color:var(--est);border-color:var(--est)}
-.hud-badge.acro{color:var(--tag);border-color:var(--tag)}
+.hud-badge{color:var(--data-est);border-color:var(--data-est)}
+.hud-badge.acro{color:var(--data-tag);border-color:var(--data-tag)}
 .hud-state{color:var(--mute)}
-.hud-state.armed{color:#0f1417;background:var(--est);border-color:var(--est)}
+.hud-state.armed{color:var(--accent-ink);background:var(--accent);border-color:var(--data-est)}
 .hud-state.crashed{color:#fff;background:var(--alarm);border-color:var(--alarm)}
 
 /* centre crosshair: gap in the middle so it doesn't hide what you're flying at */
@@ -94,11 +94,11 @@
 }
 
 /* ---------- frame-time overlay (F), js/perf.js ---------- */
-.perf{position:absolute;top:var(--edge);left:var(--edge);z-index:4;pointer-events:none;white-space:pre;
+.perf{position:absolute;top:calc(var(--safe-t) + 48px);left:calc(var(--edge) + var(--safe-l));z-index:4;pointer-events:none;white-space:pre;
   font:500 11px/1.45 "IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums;color:var(--ink);
-  background:rgba(10,14,16,.78);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+  background:rgba(10,14,16,.78);border:1px solid var(--line);border-radius:var(--r);padding:var(--s0) var(--s1)}
 /* Low quality: no backdrop blur behind the stick pads (it re-blurs the 3-D view under them every frame) */
 .cv.fpv.q-low .pad{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:rgba(15,20,23,.62)}
-/* Calibration & display: gamepad mapping and render quality share one row */
-.controls .pair{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px}
-.controls .pair .sel{grid-template-columns:auto minmax(0,1fr);gap:6px}
+/* view tools (camera + legend), top-left inside the safe box */
+.view-tools{position:absolute;top:calc(var(--safe-t) + var(--edge));left:calc(var(--safe-l) + var(--edge));z-index:4;display:flex;align-items:center;gap:var(--s1);max-width:calc(50% - var(--edge))}
+.view-tools .seg2{background:var(--glass);border-radius:var(--r);padding:2px}

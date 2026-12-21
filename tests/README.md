@@ -22,6 +22,9 @@ non-zero on any failure.
 | firewall | `firewall.mjs` | `detectors.js` and `kalman.js` cannot import (even indirectly) any truth-side module |
 | sticks | `sticks.html` | Keyboard ramps, acro throttle, touch pads and dead zones, key handling |
 | fpv-e2e | `fpv-e2e.html` | Keyboard → sticks → quad at 120 Hz: takeoff, altitude hold, forward, brake, yaw, acro throttle and roll |
+| ui-layout | `ui-layout.html` | Cases `{mission,cinematic,split}-{1280x720,1440x900,1920x1080}`, `mission-2560`, `narrow-800`, `cycle`, `chrome`, `intro`: race-fit, console-hd, hud safe box, legend, touch, selects, a11y, contrast, topbar, strip, layout cycling (button and L), chrome text sizes, first-run intro |
+| mainflow | `mainflow.html` | Respawn/crash resets, recorder, calibration, race credit, false alarms, `data-state` walk (fly, armed, spoofing, detected) and race lane order |
+| console3d / inspector | `console3d.html`, `inspector.html` | 3-D console on by default and its toggle; inspector opened through `[data-tab=inspect]` (`body[data-rp]`) |
 | smoke-1440 / smoke-2560 | `smoke.html?layout=pilot` | Loads the current `index.html`, runs ~3 s; fails on any window/console error, unhandled rejection or failed load |
 
 Page tests report through `document.title` ("ALL PASS …", "SMOKE PASS …", otherwise the failures). They can be

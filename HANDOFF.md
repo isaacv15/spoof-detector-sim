@@ -10,7 +10,7 @@ Current phase: wire per-mode calibration into main.js, elevation angles, docs; t
 ## Stashed work (git stash list, "paused-fixes ..."; restore with `git stash pop`)
 - TF-20 obstacle collision (config.js, quad.js, view3d.js, tests/unit-quad-crash.mjs) and TF-49/50 sticks (sticks.js, tests/unit-sticks-mode.mjs). With them applied the suite FAILS 3/21: the honest autopilot now crashes into obstacles (unit-autopilot3d x7, bench-baseline changes), and old sticks.html S15/S16 expect the non-relative acro throttle. Needs: autopilot3d must avoid obstacles (or obstacle list excluded for it), update S15/S16 on purpose, regenerate baseline if justified.
 - docs/DECISIONS.md: partial architect analysis of beginner D6 FA (~2.4x); test T1 not run.
-- UI redesign IN PROGRESS: docs/UI-SPEC.md (architect), then 3 layouts (mission/cinematic/split) cycled by the Layout button.
+- UI redesign DONE in v18 (docs/UI-SPEC.md). Owner to review the look; follow-up polish as requested.
 
 ## Open bugs (file:line)
 - main.js still mode-blind: calibration uses thresholdsFrom (flat h) and the 2-D genAutoTraj(7,30), main.js:~58-77. Use thresholdsByMode/hFor + genHonestSet(7,30) (js/autopilot3d.js); re-pick h and resetTrack(true) on mode change.

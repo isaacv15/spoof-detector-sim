@@ -2,6 +2,18 @@
 
 Detection design through v14: see docs/loop-status/detection-design.md and CHANGELOG.md §14.
 
+## UI redesign: three fixed layouts cycled by the Layout button (v18, top priority; full spec docs/UI-SPEC.md)
+
+Why: the clutter comes from freedom (6 presets, free docking, grips/splitters, close/move buttons, 5 top tabs, a
+clickable-looking kbd hint, 5-column control strip). Fix: three composed layouts (Mission control / Cinematic /
+Split telemetry). One DOM, with no node moves. Body data-* attributes (layout, rp, drawer, state, quality) and CSS do the work,
+so every id that main.js and the tests use survives. layout.js shrinks to about 120 lines (attributes + menu + drawers + dialogs).
+Tokens (8 px grid, 13/11 px type, one cyan accent, red/amber only for alarms) live in a new css/tokens.css.
+Console is 3D by default. The race becomes lanes ordered by finish. How it works becomes a first-run dialog.
+Tasks: B1 index.html + js/layout.js + tests/ui-layout.html | B2 js/main.js + tests/{console3d,inspector,mainflow}.html
++ tests/README.md | B3 css/tokens.css + css/style.css + css/fpv.css. Parallel, disjoint files; integration after.
+The D6 analysis below is paused while this lands.
+
 ## D6 beginner held-out false alarms ~2.4 / 10 min vs target 1 (partial)
 
 Status: analysis by reading code only (no runs yet). Verdict leaning: NOT a per-packet noise-model bug;

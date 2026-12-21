@@ -22,7 +22,7 @@ then **Open with Live Server**.
 Double-clicking `index.html` does **not** work. The page uses JavaScript modules, and browsers refuse to
 load those from a plain file, so it has to be served.
 
-Open a layout directly with `?layout=pilot|flight|race|analysis|study|learn`, e.g. `…/index.html?layout=analysis`.
+Open a layout directly with `?layout=mission|cinematic|split` (the old names pilot, flight, race, analysis, study and learn still work and map to these).
 
 ### Publishing (GitHub Pages)
 
@@ -39,17 +39,19 @@ Every version is tagged (v1, v2, …). The live site shows only the latest. To r
 
 ## Screen layout
 
-The page fits on one screen. By default (the **Pilot** layout) the pilot view fills the left side, the
-right column holds the **Detector race** on top and the **Detection console** below it, and the controls
-run along the bottom. Drag the divider between the race and the console to change the split; until you
-do, the console is sized to the map's 8:5 shape so it isn't letterboxed. Drag a dock's edge to resize it.
+The page fits on one screen and has three layouts. The **Layout** button (or the **L** key) cycles through them:
 
-The **Detector race**, **Benchmark**, **Event log** and **How it works** tabs in the top bar open panels in a
-dock beside the views. Move a panel between the docks with ⇤/⇥ and close it with ✕. The console is a panel
-too: ↩ puts it back beside the pilot view, and ⇥ docks it again. The **Layout** menu has presets (Pilot,
-Flight, Race, Analysis, Study, Learn). **Save layout** stores your own, and the last arrangement, dock
-widths and splits are remembered between visits. On narrow screens (under 900 px) everything stacks:
-pilot view, console, race, then the controls.
+- **Mission control** (default): the pilot view on the left; on the right the live **Detector race** (one lane per
+  detector, a time bar that fills until it fires, ordered by finish) over the **Detection console**; a status strip along the bottom.
+- **Cinematic**: the pilot view fills the screen; the top bar, strip and right-hand panel are translucent glass overlays.
+- **Split**: the screen is split between flying and detection.
+
+The top bar has the Beginner/FPV chips, a status pill (Honest, Spoofing, Detected) and one menu (Layout, Save,
+Quality, Settings, shortcuts, How it works). The right panel switches between **Race, Console, Inspect, Log** and
+**Benchmark**. The console starts in 3D (drag to orbit, wheel to zoom) with a 2D toggle. The bottom strip follows the flow
+Fly → Spoof armed → Spoofing → Detected; attack sliders are in the Attack drawer, calibration and gamepad in Settings.
+**How it works** opens on first run. "Save as default view" remembers the layout and panel. Layout, panel, spacing and
+type sizes are driven by `data-` attributes on the page body (see `docs/UI-SPEC.md`).
 
 ## Controls
 
@@ -101,7 +103,7 @@ js/
   render.js      2-D canvas drawing (detection console; pilot-view fallback without WebGL)
   view3d.js      3-D pilot view (three.js, vendored in js/vendor/): chase and FPV cameras
   sticks.js      Mode 2 stick input: keyboard, touch pads, gamepad
-  layout.js      workspace: side docks, movable panels (incl. the console), dividers, presets (UI only)
+  layout.js      the three layouts (mission, cinematic, split), the right-panel switch and saved view (UI only)
   main.js        game loop, live scoring, UI wiring
 ```
 

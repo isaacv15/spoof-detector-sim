@@ -61,15 +61,15 @@ window.cancelAnimationFrame = () => {};
     if (!A || !A.h) { fails.push('app did not start'); return; }
     const { S, insp } = A, $ = s => document.querySelector(s);
     A.seed(7); S.drone.reset(400, 250, 30); for (let k = 0; k < 30; k++) A.advance(DT, NEUTRAL); A.resetTrack(true);
-    const tb = document.querySelector('[data-tab="inspect"]'); const was = tb.getAttribute('aria-pressed');
+    const tb = document.querySelector('[data-tab="inspect"]'); const was = document.body.dataset.rp;
     tb.click();
-    if (tb.getAttribute('aria-pressed') !== 'true') tb.click();
-    info('tab before ' + was + ' after ' + tb.getAttribute('aria-pressed') + ' ' + errors.join('|'));
+    if (document.body.dataset.rp !== 'inspect') tb.click();     // cinematic toggles an active tab off, so click again
+    info('rp before ' + was + ' after ' + document.body.dataset.rp + ' layout ' + document.body.dataset.layout + ' ' + errors.join('|'));
     await sleep(50);
     for (let k = 0; k < 60 * 25; k++) A.advance(DT, NEUTRAL);
     check('panel opened and has data', !!insp.tr && insp.hist.length > 10, 'hist ' + insp.hist.length);
     let t = 1e6; insp.update(t, S.bank);
-    check('panel is visible', !!$('#inspect').offsetParent, 'tab=' + document.querySelector('[data-tab="inspect"]').getAttribute('aria-pressed') + ' parent=' + $('#inspect').closest('.panel').parentElement.id + ' ' + $('#inspect').closest('.panel').parentElement.className);
+    check('panel is visible', !!$('#inspect').offsetParent && document.body.dataset.rp === 'inspect', 'rp=' + document.body.dataset.rp + ' tab=' + tb.getAttribute('aria-pressed'));
     check('table rendered', $('.ins-body').children.length >= 2, 'rows ' + $('.ins-body').children.length);
     check('status chip', /quiet|ALARM/.test($('.ins-chip').textContent));
     check('why text', /threshold/.test($('.ins-why').textContent));

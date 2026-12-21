@@ -7,45 +7,36 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/fpv.css">
 </head>
-<body>
+<body data-layout="mission" data-rp="race" data-drawer="" data-state="fly" data-quality="high">
 
-<!-- ============ top bar: title, panel tabs, layout presets ============ -->
 <header class="topbar">
-  <div class="brand">Spoof detection bench</div>
-  <nav class="tabs" aria-label="Panels">
-    <button class="tab" data-tab="race">Detector race</button>
-    <button class="tab" data-tab="bench">Benchmark</button>
-    <button class="tab" data-tab="log">Event log</button>
-    <button class="tab" data-tab="notes">How it works</button>
-    <button class="tab" data-tab="inspect">Inspect</button>
-  </nav>
+  <div class="brand"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2.5"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Spoof detection bench</span></div>
+  <span class="seg2" role="group" aria-label="Flight mode"><button class="fm" data-m="beginner" title="DJI-style: self-levelling, altitude hold (M)">Beginner</button><button class="fm" data-m="acro" title="FPV rate mode, manual throttle (M)">FPV</button></span>
   <div class="spacer"></div>
-  <!-- keyboard help: full list on wide screens, a compact one at <= 1599 px (style.css), full list in the tooltip -->
-  <p class="hint" title="WASD throttle/yaw · arrows pitch/roll · Space start/stop spoof · 1–4 spoof model · M flight mode · C camera · Enter respawn · R reset track · F frame-time overlay · Q render quality"><span class="hint-full"><kbd>WASD</kbd> thr/yaw · <kbd>↑↓←→</kbd> pitch/roll · <kbd>Space</kbd> spoof · <kbd>1–4</kbd> model · <kbd>M</kbd> mode · <kbd>C</kbd> cam · <kbd>R</kbd> reset · <kbd>F</kbd> perf · <kbd>Q</kbd> quality</span><span class="hint-short"><kbd>WASD</kbd> <kbd>↑↓←→</kbd> fly · <kbd>Space</kbd> spoof · <kbd>1–4</kbd> model · <kbd>M</kbd> <kbd>C</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>Q</kbd></span></p>
-  <label class="layout-ctl">Layout
-    <select id="preset"></select>
-  </label>
-  <button id="saveLayout" title="Save the current arrangement as your own preset">Save layout</button>
+  <span id="pstat" class="pill honest" role="status">Honest</span>
+  <button id="layoutBtn" type="button" title="Layout (L)">Mission control</button>
+  <button id="menuBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="Menu" title="Menu">&#8943;</button>
+  <div id="menu" class="menu" role="menu" hidden>
+    <button class="pick" role="menuitemradio" data-pick="mission" aria-checked="true">Mission control</button>
+    <button class="pick" role="menuitemradio" data-pick="cinematic" aria-checked="false">Cinematic</button>
+    <button class="pick" role="menuitemradio" data-pick="split" aria-checked="false">Split telemetry</button>
+    <button id="saveLayout" type="button" role="menuitem" title="Remember the current layout and panel on your next visit">Save as default view</button>
+    <label class="sel" title="3-D render quality: pixel density, antialiasing, trees (Q cycles)"><span>Render quality</span>
+      <select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></label>
+    <button id="settingsBtn" type="button" role="menuitem" aria-expanded="false" aria-controls="settings">Gamepad &amp; calibration&hellip;</button>
+    <button id="keysBtn" type="button" role="menuitem">Keyboard shortcuts <span class="num">?</span></button>
+    <button id="howBtn" type="button" role="menuitem">How it works</button>
+  </div>
 </header>
 
 <main id="app">
-  <!-- ============ stage: left dock | views | right dock (top ~80%); the Pilot preset docks race over console on the right ============ -->
-  <div id="stage">
-    <aside class="dock left" id="dockL" aria-label="Left dock"><div class="grip" data-side="left" title="Drag to resize"></div></aside>
-
-    <div class="views" id="views">
-      <section class="view pview">
-        <div class="vh"><b>Pilot view</b>
-          <span class="vr">
-            <span class="seg2" role="group" aria-label="Flight mode"><button class="fm" data-m="beginner" title="DJI-style: self-levelling, altitude hold (M)">Beginner</button><button class="fm" data-m="acro" title="FPV rate mode, manual throttle (M)">FPV</button></span>
-            <span class="seg2" role="group" aria-label="Camera"><button class="cm" data-c="chase" title="Third-person camera (C)">Chase</button><button class="cm" data-c="fpv" title="On-board FPV camera (C)">FPV cam</button></span>
-            <span class="chip" id="pstat">Broadcast honest</span>
-          </span></div>
-        <div class="cv fpv"><canvas id="pilot" role="img" aria-label="Pilot view: 3D flight with the drone's broadcast tag"></canvas>
-          <div class="hud" id="hud">
+  <section id="hero" class="view pview" aria-label="Pilot view">
+    <div class="cv fpv"><canvas id="pilot" role="img" aria-label="Pilot view: 3D flight with the drone's broadcast tag"></canvas>
+      <div class="hud" id="hud">
             <div class="hud-hdg"><span class="k">HDG</span><b id="hudHdg">000</b><span class="u">°</span></div>
             <div class="hud-time"><b id="hudTime">00:00</b></div>
             <div class="hud-alt"><span class="k">ALT</span><b id="hudAlt">0.0</b><span class="u">m</span></div>
@@ -56,86 +47,57 @@
             <div class="hud-msg" id="hudMsg"></div>
           </div>
           <div class="stick l"><div class="pad" id="padL"><i class="dot"></i></div><span class="lbl">THR / YAW</span></div>
-          <div class="stick r"><div class="pad" id="padR"><i class="dot"></i></div><span class="lbl">PITCH / ROLL</span></div>
+      <div class="stick r"><div class="pad" id="padR"><i class="dot"></i></div><span class="lbl">PITCH / ROLL</span></div>
+      <div class="view-tools">
+        <span class="seg2" role="group" aria-label="Camera"><button class="cm" data-c="chase" title="Third-person camera (C)">Chase</button><button class="cm" data-c="fpv" title="On-board FPV camera (C)">FPV cam</button></span>
+        <span class="legend" title="The drone you see is the truth, which only the simulator knows. The red tag is where the drone's own broadcast says it is. Enter respawns."><span class="sw drone"></span>Real drone <span class="sw tag"></span>Broadcast tag</span>
+      </div>
+    </div>
+  </section>
+
+  <aside id="side" class="side" aria-label="Detection">
+    <nav class="rseg" role="group" aria-label="Detection panels">
+      <button class="tab" data-tab="race" aria-pressed="true">Race</button>
+      <button class="tab" data-tab="console" aria-pressed="false">Console</button>
+      <button class="tab" data-tab="inspect" aria-pressed="false">Inspect</button>
+      <button class="tab" data-tab="log" aria-pressed="false">Log</button>
+      <button class="tab" data-tab="bench" aria-pressed="false">Benchmark</button>
+      <button id="sideClose" type="button" aria-label="Hide detection panels" title="Hide panels">&#10005;</button>
+    </nav>
+    <div class="rstack">
+      <section class="panel" data-panel="race">
+        <header class="ph"><h2 class="ph-t">Detector race</h2><span id="raceT" class="ph-meta"></span></header>
+        <div class="pb">
+          <p id="raceEmpty" class="empty"><span>Race</span>No race yet. Press Start spoof (Space) to race the detectors.</p>
+          <table id="board" class="lanes">
+            <thead><tr><th>Detector</th><th>Status</th><th title="Test statistic &divide; alarm threshold. The white tick on each bar is the alarm line.">Stat<span class="long"> &divide; threshold</span></th><th>Delay</th><th title="False alarms">FA</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="sub" id="boardnote"></p>
         </div>
-        <div class="legend" title="The drone you see is the truth, which only the simulator knows. The red tag is where the drone's own broadcast says it is. Enter respawns."><span class="sw drone"></span>The real drone: truth only the simulator knows <span class="sw tag"></span>where its own broadcast says it is · <kbd>Enter</kbd> respawn</div>
       </section>
-      <!-- Detection console: a movable panel. layout.js docks it (Pilot preset) or keeps it here beside the pilot view. -->
-      <section class="panel view cpanel" data-panel="console">
-        <header class="ph"><b>Detection console</b><span class="vr"><label class="ck mini"><input type="checkbox" id="reveal"> Reveal truth</label><span class="chip" id="cstat" role="status" aria-live="polite" aria-atomic="true">Waiting for packets</span></span></header>
-        <div class="cv" id="cvbox"><button type="button" id="c3dBtn" aria-pressed="false" title="Switch the console between the 2-D map and a 3-D view (drag to orbit, wheel to zoom)">3D</button><canvas id="console" role="img" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
-        <div class="legend"><span class="sw tag"></span>Received tags <span class="sw est"></span>Kalman estimate, 3σ <span class="sw ray"></span>Signal bearings</div>
+
+      <section class="panel cpanel" data-panel="console">
+        <header class="ph"><h2 class="ph-t">Detection console</h2><span class="ph-act"><label class="ck"><input type="checkbox" id="reveal"> Truth</label><button type="button" id="c3dBtn" aria-pressed="false" title="Switch the console between the 2-D map and a 3-D view (drag to orbit, wheel to zoom)">3D</button><span class="chip" id="cstat" role="status" aria-live="polite" aria-atomic="true">Waiting for packets</span></span></header>
+        <div class="cv" id="cvbox"><canvas id="console" role="img" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
+        <div class="legend"><span class="sw tag"></span>Received tags <span class="sw est"></span>Kalman estimate, 3&sigma; <span class="sw ray"></span>Signal bearings</div>
       </section>
-    </div>
 
-    <aside class="dock right" id="dockR" aria-label="Right dock"><div class="grip" data-side="right" title="Drag to resize"></div></aside>
-  </div>
+      <section class="panel" data-panel="inspect">
+        <header class="ph"><h2 class="ph-t">Detector inspector</h2></header>
+        <div class="pb" id="inspect"></div>
+      </section>
 
-  <!-- ============ control strip (bottom ~20%, full width) ============ -->
-  <section class="controls" aria-label="Controls">
-    <div class="grp">
-      <h3>Spoof model</h3>
-      <div class="seg" role="group" aria-label="Spoof model">
-        <button class="atk" data-a="jumpA" id="a-jumpA">Jump A</button>
-        <button class="atk" data-a="jumpB" id="a-jumpB">Jump B</button>
-        <button class="atk" data-a="drift" id="a-drift">Drift</button>
-        <button class="atk" data-a="glitch" id="a-glitch" title="GPS glitch: an honest error, not a spoof">Glitch</button>
-      </div>
-      <label class="ck"><input type="checkbox" id="smart"> Smart attacker: spoof velocity too</label>
-      <p class="desc" id="atkdesc" tabindex="0"></p>
-    </div>
+      <section class="panel" data-panel="log">
+        <header class="ph"><h2 class="ph-t">Event log</h2></header>
+        <div class="pb">
+          <ol id="log"><li class="empty"><span>Log</span>Fly around for a few seconds, then press Start spoof.</li></ol>
+        </div>
+      </section>
 
-    <div class="grp run">
-      <button id="spoof" class="go">Start spoof</button>
-      <button id="reset">Reset track</button>
-    </div>
-
-    <div class="grp">
-      <h3>Attack</h3>
-      <label class="knob" for="driftSpeed"><span>Drift speed <output id="o-driftSpeed"></output></span><input type="range" id="driftSpeed" min="0.3" max="5" step="0.1"></label>
-      <label class="knob" for="jumpR"><span>Jump A radius <output id="o-jumpR"></output></span><input type="range" id="jumpR" min="20" max="200" step="5"></label>
-      <label class="knob" for="jumpStep"><span>Jump B step <output id="o-jumpStep"></output></span><input type="range" id="jumpStep" min="3" max="30" step="1"></label>
-    </div>
-
-    <div class="grp">
-      <h3>Sensor</h3>
-      <label class="knob" for="bearingSigDeg"><span>RF bearing noise <output id="o-bearingSigDeg"></output></span><input type="range" id="bearingSigDeg" min="0.5" max="5" step="0.5"></label>
-      <label class="sel"><span>Packet rate</span>
-        <select id="rate"><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="5">5 Hz</option></select></label>
-      <label class="sel"><span>False-alarm target</span>
-        <select id="faPerTenMin"><option value="5">1 per 2 min</option><option value="1">1 per 10 min</option><option value="0.1667">1 per hour</option></select></label>
-    </div>
-
-    <div class="grp">
-      <h3>Calibration &amp; display</h3>
-      <p class="desc" id="calinfo"></p>
-      <button id="calMine">Recalibrate on my flying</button>
-      <div class="pair">
-        <label class="sel" title="Gamepad stick axis mapping"><span>Gamepad</span>
-          <select id="axes"><option value="0,1,2,3">Standard</option><option value="0,1,3,4">Axes 0,1/3,4</option><option value="2,3,0,1">Swapped</option></select></label>
-        <label class="sel" title="3-D render quality: pixel density, antialiasing, trees (Q cycles)"><span>Quality</span>
-          <select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></label>
-      </div>
-    </div>
-  </section>
-</main>
-
-<!-- ============ panels: layout.js moves these into a dock when opened ============ -->
-<div id="parking" hidden>
-  <section class="panel" data-panel="race">
-    <header class="ph"><b>Detector race</b></header>
-    <div class="pb">
-      <table id="board">
-        <thead><tr><th>Detector</th><th>Status</th><th title="Test statistic ÷ alarm threshold. The white tick on each bar is the alarm line.">Stat<span class="long"> ÷ threshold</span></th><th>Delay</th><th title="False alarms">FA</th></tr></thead>
-        <tbody></tbody>
-      </table>
-      <p class="sub" id="boardnote"></p>
-    </div>
-  </section>
-
-  <section class="panel" data-panel="bench">
-    <header class="ph"><b>Benchmark</b></header>
-    <div class="pb">
+      <section class="panel" data-panel="bench">
+        <header class="ph"><h2 class="ph-t">Benchmark</h2></header>
+        <div class="pb">
       <p class="sub">One live flight is one sample. This replays a true flight with random attack times and fresh noise, using the same calibrated thresholds as the live race.</p>
       <div class="brow">
         <label class="sel"><span>Flight</span>
@@ -146,26 +108,65 @@
       <div class="prog" aria-hidden="true"><i id="prog"></i></div>
       <p class="sub" id="bnote"></p>
       <div id="bfig" class="figs"></div>
-      <div class="scroll" id="bres"></div>
+      <div class="scroll" id="bres"><p class="empty"><span>Benchmark</span>Run the benchmark to see detection rates per attack.</p></div>
     </div>
   </section>
-
-  <section class="panel" data-panel="log">
-    <header class="ph"><b>Event log</b></header>
-    <div class="pb">
-      <ol id="log"><li class="sub">Fly around for a few seconds, then press Start spoof.</li></ol>
     </div>
-  </section>
+  </aside>
 
-  <section class="panel" data-panel="inspect">
-    <header class="ph"><b>Detector inspector</b></header>
-    <div class="pb" id="inspect"></div>
-  </section>
+  <footer id="strip" class="strip" aria-label="Controls">
+    <ol class="steps">
+      <li data-s="fly" title="Fly the drone until the Kalman filter has a track">Fly</li>
+      <li data-s="armed" title="Tracking: ready to start a spoof">Armed</li>
+      <li data-s="spoofing" title="An attack is running">Spoofing</li>
+      <li data-s="detected" title="A detector has raised the alarm">Detected</li>
+    </ol>
+    <div class="seg" id="models" role="group" aria-label="Spoof model">
+      <button class="atk" data-a="jumpA" id="a-jumpA">Jump A</button>
+      <button class="atk" data-a="jumpB" id="a-jumpB">Jump B</button>
+      <button class="atk" data-a="drift" id="a-drift">Drift</button>
+      <button class="atk" data-a="glitch" id="a-glitch" title="GPS glitch: an honest error, not a spoof">Glitch</button>
+    </div>
+    <button id="spoof" class="go">Start spoof</button>
+    <button id="attackBtn" type="button" aria-expanded="false" aria-controls="attackDrawer">Attack</button>
+    <button id="reset">Reset track</button>
+    <div id="attackDrawer" class="drawer">
+      <p class="desc" id="atkdesc" tabindex="0"></p>
+      <label class="ck"><input type="checkbox" id="smart"> Smart attacker: spoof velocity too</label>
+      <label class="knob" for="driftSpeed"><span>Drift speed <output id="o-driftSpeed"></output></span><input type="range" id="driftSpeed" min="0.3" max="5" step="0.1"></label>
+      <label class="knob" for="jumpR"><span>Jump A radius <output id="o-jumpR"></output></span><input type="range" id="jumpR" min="20" max="200" step="5"></label>
+      <label class="knob" for="jumpStep"><span>Jump B step <output id="o-jumpStep"></output></span><input type="range" id="jumpStep" min="3" max="30" step="1"></label>
+    </div>
+  </footer>
+</main>
 
-  <section class="panel" data-panel="notes">
-    <header class="ph"><b>How it works</b></header>
-    <div class="pb notes">
-      <h3>What each side knows</h3>
+<aside id="settings" class="sheet" aria-label="Settings">
+  <header class="ph"><h2 class="ph-t">Settings</h2><span class="ph-act"><button id="settingsClose" type="button" aria-label="Close settings">&#10005;</button></span></header>
+  <div class="pb">
+    <h3>Sensor</h3>
+    <label class="knob" for="bearingSigDeg"><span>RF bearing noise <output id="o-bearingSigDeg"></output></span><input type="range" id="bearingSigDeg" min="0.5" max="5" step="0.5"></label>
+    <label class="sel"><span>Packet rate</span>
+      <select id="rate"><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="5">5 Hz</option></select></label>
+    <label class="sel"><span>False-alarm target</span>
+      <select id="faPerTenMin"><option value="5">1 per 2 min</option><option value="1">1 per 10 min</option><option value="0.1667">1 per hour</option></select></label>
+    <h3>Calibration</h3>
+    <p class="desc" id="calinfo"></p>
+    <button id="calMine">Recalibrate on my flying</button>
+    <h3>Gamepad</h3>
+    <label class="sel" title="Gamepad stick axis mapping"><span>Stick axes</span>
+      <select id="axes"><option value="0,1,2,3">Standard</option><option value="0,1,3,4">Axes 0,1/3,4</option><option value="2,3,0,1">Swapped</option></select></label>
+  </div>
+</aside>
+
+<dialog id="howto" aria-labelledby="howtoT">
+  <header class="ph"><h2 class="ph-t" id="howtoT">How it works</h2></header>
+  <div class="pb notes">
+    <ol class="quick">
+      <li><b>Fly.</b> Use WASD and the arrow keys (or a gamepad) until the detection console shows a track.</li>
+      <li><b>Start spoof.</b> Press Space to begin the chosen spoof model.</li>
+      <li><b>Watch the race.</b> Detectors race to raise the alarm. Inspect explains every detector and the Kalman filter.</li>
+    </ol>
+    <h3>What each side knows</h3>
       <p>The simulator knows the true position <code>p</code>. It uses it for exactly three things: drawing the pilot view, generating the RF bearings (the radio wave physically leaves the real drone), and scoring. The detectors receive only frames: <code>{t, pos, vel, bearings}</code>. The detection modules never import the simulation modules.</p>
       <h3>Kalman innovation (D3–D5)</h3>
       <p>Predict <code>x̂⁻ = A x̂</code>, then compare the new packet with the prediction: <code>ν = y − C x̂⁻</code>, <code>S = C P⁻ Cᵀ + R</code>. If the broadcast is honest, <code>ε = νᵀ S⁻¹ ν</code> is χ² with 2 degrees of freedom. Jumps break that and ε spikes. A steady drift fits the motion model, so ε stays small.</p>
@@ -179,8 +180,30 @@
       <p>A spoofer who knows the thresholds can drift slowly enough to stay under every content-based test. Only physical measurements of the signal close that gap. Real GPS glitches also trip the detectors, as the glitch mode shows.</p>
       <p class="sub">Simulation only. Spoof models are generic and written from first principles. Flight model: point-mass multirotor, top speed about 18 m/s. All numbers come from simulation.</p>
     </div>
-  </section>
-</div>
+  <footer><button id="howClose" type="button" class="go">Start flying</button></footer>
+</dialog>
+
+<dialog id="keys" aria-labelledby="keysT">
+  <header class="ph"><h2 class="ph-t" id="keysT">Keyboard shortcuts</h2></header>
+  <div class="pb">
+    <table class="keytable">
+      <tr><td><kbd>WASD</kbd></td><td>Throttle and yaw</td></tr>
+      <tr><td><kbd>&uarr;&darr;&larr;&rarr;</kbd></td><td>Pitch and roll</td></tr>
+      <tr><td><kbd>Space</kbd></td><td>Start or stop spoof</td></tr>
+      <tr><td><kbd>1</kbd>&ndash;<kbd>4</kbd></td><td>Spoof model</td></tr>
+      <tr><td><kbd>M</kbd></td><td>Flight mode</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Camera</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>Respawn</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Reset track</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Frame-time overlay</td></tr>
+      <tr><td><kbd>Q</kbd></td><td>Render quality</td></tr>
+      <tr><td><kbd>L</kbd></td><td>Cycle layout</td></tr>
+      <tr><td><kbd>?</kbd></td><td>This sheet</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close menu, drawer or dialog</td></tr>
+    </table>
+  </div>
+  <footer><button id="keysClose" type="button">Close</button></footer>
+</dialog>
 
 <script type="module" src="js/main.js"></script>
 </body>
