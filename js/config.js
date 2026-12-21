@@ -16,9 +16,10 @@ export const CFG = {
 
   // RF receivers of the detection platform (fixed sites). They measure the bearing
   // of the radio signal itself, which comes from the REAL drone even when the packet lies.
+  // z = antenna height above the ground (m); each receiver measures azimuth AND elevation of the signal.
   receivers: [
-    { id: 'R1', x: 110, y: 40 },
-    { id: 'R2', x: 690, y: 40 }
+    { id: 'R1', x: 110, y: 40, z: 8 },
+    { id: 'R2', x: 690, y: 40, z: 8 }
   ],
 
   // Kalman process noise: expected pilot acceleration (1σ, m/s²). One value for both flight modes,
@@ -30,6 +31,7 @@ export const CFG = {
     k5: 2,         // D5: CUSUM allowance above the honest NIS mean (dof)
     cap5: 2,       // D5: CUSUM capped at cap5 × threshold, and reset to 0 when an alarm episode ends
     glrWin: 30,    // D6: ramp-GLR window (s); candidate onsets are the packet times inside it
+    nearR: 150,    // D8: within this horizontal range (m) of a receiver the bearing noise is inflated by (nearR/ρ)
     qb: 2,         // D8: random-walk intensity of the broadcast offset (m²/s)
     d8Warmup: 10,  // D8: seconds after a track starts before its statistic counts (the offset estimate is
                    //     still settling: honest false alarms run ~4× higher in the first 10 s)

@@ -208,6 +208,32 @@ window.cancelAnimationFrame = () => {};
       check('TF-31 glitch alarms are not false alarms', faInGlitch === 0, `${faInGlitch} counted`);
       check('TF-31 glitch time is not honest time', honestInGlitch <= 1 / opts.rate + 1e-9, `+${honestInGlitch.toFixed(2)} s`);
     });
+    // ---------- per-mode thresholds: switching the flight mode picks the other mode's calibration ----------
+    await section('modes', () => {
+      A.calibrate('auto');
+      const hm = A.hm;
+      check('mode thresholds: calibrated for both modes', !!(hm && hm.beginner && hm.fpv), 'keys: ' + Object.keys(hm || {}).join(','));
+      const differ = DET.filter(k => hm.beginner[k] !== hm.fpv[k]);
+      check('mode thresholds: the two modes differ', differ.length > 0, 'differing: ' + (differ.join(',') || 'none'));
+      A.setMode('beginner');
+      check('mode thresholds: beginner uses the beginner set', A.h === hm.beginner);
+      fresh(109, 400, 250, 30); fly(5);
+      S.fa.D2 = 3;
+      A.setMode('acro');
+      check('mode thresholds: FPV picks the FPV set', A.h === hm.fpv && S.mode === 'acro');
+      check('mode thresholds: switching starts a fresh track', S.bank.n === 0 && S.lastFrame === null && !S.fa.D2, `bank.n=${S.bank.n}`);
+      const bank = S.bank;
+      A.setMode('acro');
+      check('mode thresholds: re-selecting the same mode keeps the track', S.bank === bank);
+      fly(2);
+      A.setMode('beginner');
+      check('mode thresholds: back to beginner', A.h === hm.beginner);
+      // recorded flying has no mode: one threshold set, whatever the flight mode
+      fresh(110, 300, 250, 20); fly(40);
+      try { A.calibrate('mine'); var hMine = A.h; A.setMode('acro'); var hMineFpv = A.h; }
+      finally { A.setMode('beginner'); A.calibrate('auto'); }
+      check('mode thresholds: recorded-flight calibration is one set for both modes', hMine === hMineFpv && Object.keys(A.hm).length === 2);
+    });
   }
 
   addEventListener('DOMContentLoaded', () => load().then(run).catch(e => errors.push('test: ' + (e.stack || e.message))).finally(report));

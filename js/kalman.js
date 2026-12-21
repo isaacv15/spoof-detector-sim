@@ -122,26 +122,40 @@ export class KF3D {
 // BiasEKF (detector D8): estimate the lie itself.
 // State x = [p_x, p_y, p_z, v_x, v_y, v_z, b_x, b_y]  (true position, velocity, broadcast offset).
 //   Dynamics:  p' = v,  v' = w_a (σa),  b' = w_b (random walk, q_b m²/s)
-//   Broadcast: z = p + b + n   (b_z = 0: azimuth-only bearings can't observe an altitude offset)
-//   Bearing from receiver i: θᵢ = atan2(p_y − r_y, p_x − r_x) + n(σθ). The radio wave leaves the
-//   REAL drone, so the bearing sees p, not p + b. That is what makes b observable:
-//   broadcast alone gives only p + b; two non-parallel bearings pin p, so b = z − p.
-//   Linearised: H = [−Δy/ρ², Δx/ρ², 0, 0, 0, 0, 0, 0]; innovation wrapped to (−π, π].
+//   Broadcast: z = p + b + n   (b_z = 0 here: the modelled spoofs are horizontal, see the note below)
+//   Receiver i measures the direction of the signal in 3-D (receiver at r_i, Δ = p − r_i, ρ = |Δ_xy|):
+//     azimuth    θᵢ = atan2(Δy, Δx)  + n(σθ)
+//     elevation  φᵢ = atan2(Δz, ρ)   + n(σθ)
+//
+// OBSERVABILITY (why the lie can be estimated at all)
+//   The broadcast alone measures only the sum p + b: any pair (p + c, b − c) gives the same packets, so b is
+//   unobservable from it. The radio wave leaves the REAL drone, so the angles depend on p only, never on b.
+//   Two receivers at different sites give azimuth + elevation = 4 angles, which fix the 3 unknowns of p
+//   (each ray is a line through its receiver; two non-parallel lines meet at p; the extra angle also
+//   fixes the altitude and tightens the 2-D fix). With p known from the angles, b = z − p is determined,
+//   so the stacked measurement map [z; angles] = h(p, b) has full column rank in (p, b) in 3-D: b is
+//   observable (the horizontal part with azimuth alone, and with elevation the vertical part too if an
+//   altitude offset were added to the state). Geometry caveat: the angles pin p only at long range; close
+//   to a receiver the same angle error is a small cross-range distance, but the linearisation of atan2 at
+//   the estimate gets poor, so the bearing noise is inflated by (nearR/ρ)² in variance within nearR (150 m).
+//   Rows of H (Δ = x̂_p − r, ρ² = Δx² + Δy², d² = ρ² + Δz²):
+//     azimuth    [−Δy/ρ², Δx/ρ², 0, 0..0]
+//     elevation  [−ΔzΔx/(ρ d²), −ΔzΔy/(ρ d²), ρ/d², 0..0]   (innovations wrapped to (−π, π])
 // Scalar sequential updates in Joseph form (keeps P symmetric positive definite).
 // Statistic T = b̂ᵀ P_bb⁻¹ b̂, ≈ χ²(2) when the broadcast is honest.
 // Truth firewall: it reads only frame.{t, pos, bearings} and the fixed receiver sites.
 //   new BiasEKF({ receivers, sigA = 20, qb = 2, sigP = 1.5, sigPz = 2.5, bearingSigDeg = 1.5,
-//                 Pb0 = 400, Pv0 = 100, rhoMin = 20 })
+//                 Pb0 = 400, Pv0 = 100, rhoMin = 20, nearR = 150 })
 //   step(frame) → { T, b, Pbb, p, v, nisPos, nisBrg, nBrg } (null for a frame that is not newer)
 const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 const NX = 8;
 
 export class BiasEKF {
   constructor({ receivers, sigA = 20, qb = 2, sigP = 1.5, sigPz = 2.5, bearingSigDeg = 1.5,
-                Pb0 = 400, Pv0 = 100, rhoMin = 20 } = {}) {
+                Pb0 = 400, Pv0 = 100, rhoMin = 20, nearR = 150 } = {}) {
     if (!Array.isArray(receivers)) throw new Error('BiasEKF needs the receiver sites');
-    this.rx = new Map(receivers.map(r => [r.id, { x: r.x, y: r.y }]));
-    this.sigA = sigA; this.qb = qb; this.Pb0 = Pb0; this.Pv0 = Pv0; this.rhoMin = rhoMin;
+    this.rx = new Map(receivers.map(r => [r.id, { x: r.x, y: r.y, z: r.z || 0 }]));
+    this.sigA = sigA; this.qb = qb; this.Pb0 = Pb0; this.Pv0 = Pv0; this.rhoMin = rhoMin; this.nearR = nearR;
     this.Rp = [sigP * sigP, sigP * sigP, sigPz * sigPz];
     this.Rth = (bearingSigDeg * Math.PI / 180) ** 2;
     this.ready = false; this.t = null;
@@ -190,16 +204,27 @@ export class BiasEKF {
     return nu * nu / S;
   }
 
-  // Bearing updates: linearised at the current (already corrected) estimate of the TRUE position.
-  bearings(list) {
+  // Bearing noise variance at horizontal range ρ: σθ² normally, × (nearR/ρ)² inside nearR (continuous at nearR).
+  rth(rho) { return rho < this.nearR ? this.Rth * (this.nearR / Math.max(rho, this.rhoMin)) ** 2 : this.Rth; }
+
+  // Bearing updates (azimuth, then elevation if the frame carries it, only for a 3-D position):
+  // linearised at the current (already corrected) estimate of the TRUE position.
+  bearings(list, has3d = true) {
     let nis = 0, n = 0;
     for (const b of list || []) {
       const r = this.rx.get(b.rid);
       if (!r || !Number.isFinite(b.theta)) continue;
-      const dx = this.x[0] - r.x, dy = this.x[1] - r.y;
-      const rho2 = Math.max(this.rhoMin * this.rhoMin, dx * dx + dy * dy);
-      nis += this.upd([-dy / rho2, dx / rho2, 0, 0, 0, 0, 0, 0], wrapPi(b.theta - Math.atan2(dy, dx)), this.Rth);
+      const dx = this.x[0] - r.x, dy = this.x[1] - r.y, dz = this.x[2] - r.z;
+      const rho2 = Math.max(this.rhoMin * this.rhoMin, dx * dx + dy * dy), rho = Math.sqrt(rho2);
+      const Rth = this.rth(rho);
+      nis += this.upd([-dy / rho2, dx / rho2, 0, 0, 0, 0, 0, 0], wrapPi(b.theta - Math.atan2(dy, dx)), Rth);
       n++;
+      if (has3d && Number.isFinite(b.phi)) {
+        const d2 = rho2 + dz * dz;
+        nis += this.upd([-dz * dx / (rho * d2), -dz * dy / (rho * d2), rho / d2, 0, 0, 0, 0, 0],
+          wrapPi(b.phi - Math.atan2(dz, rho)), Rth);
+        n++;
+      }
     }
     return { nis, n };
   }
@@ -218,7 +243,7 @@ export class BiasEKF {
       if (pos.length > 2) nisPos += this.upd([0, 0, 1, 0, 0, 0, 0, 0], pos[2] - this.x[2], this.Rp[2]);
     }
     this.t = frame.t;
-    const brg = this.bearings(frame.bearings);
+    const brg = this.bearings(frame.bearings, pos.length > 2);
     return { T: this.stat(), b: this.bias(), Pbb: this.Pbb(), p: this.x.slice(0, 3), v: this.x.slice(3, 6),
              nisPos, nisBrg: brg.nis, nBrg: brg.n };
   }

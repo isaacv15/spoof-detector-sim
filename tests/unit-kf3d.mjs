@@ -38,8 +38,12 @@ function isPD(P) {
 const kfPD = kf => kf.P.every(P => P[0] > 0 && P[2] > 0 && P[0] * P[2] - P[1] * P[1] > 0);
 
 // Bearings from the TRUE position (the radio wave leaves the real drone). Test-side code: it may see truth.
-const bearingsOf = (rng, p, receivers = RX) =>
-  receivers.map(r => ({ rid: r.id, theta: Math.atan2(p[1] - r.y, p[0] - r.x) + sigTh * rng.gauss() }));
+const bearingsOf = (rng, p, receivers = RX, el = true) =>
+  receivers.map(r => {
+    const b = { rid: r.id, theta: Math.atan2(p[1] - r.y, p[0] - r.x) + sigTh * rng.gauss() };
+    if (el) b.phi = Math.atan2(p[2] - (r.z || 0), Math.hypot(p[0] - r.x, p[1] - r.y)) + sigTh * rng.gauss();
+    return b;
+  });
 const frameOf = (rng, t, seq, p, b, bearings) => ({
   t, seq, pos: [p[0] + b[0] + sigP * rng.gauss(), p[1] + b[1] + sigP * rng.gauss(), p[2] + sigPz * rng.gauss()],
   vel: [0, 0, 0], bearings
@@ -287,7 +291,7 @@ for (const [label, amp] of [['beginner-like', 2], ['acro-like', 10]]) {
 // B7. P stays symmetric positive definite through every run above (honest, offsets, drift, wrap).
 check('B7 BiasEKF covariance stays symmetric positive definite in every run', allPD);
 
-// B8. Truth firewall: the filter may read only frame.{t, seq, pos, vel, bearings} (and rid/theta per
+// B8. Truth firewall: the filter may read only frame.{t, seq, pos, vel, bearings} (and rid/theta/phi per
 //     bearing). Any other property access throws, so a leak of truth through the frame would fail here.
 {
   const allowed = new Set(['t', 'seq', 'pos', 'vel', 'bearings']), touched = new Set();
@@ -301,13 +305,59 @@ check('B7 BiasEKF covariance stays symmetric positive definite in every run', al
     for (let k = 0; k < 10; k++) {
       const fr = frameOf(rng, k * DT, k, [400, 250, 40], [0, 0], bearingsOf(rng, [400, 250, 40]));
       fr.truth = { p: [400, 250, 40] };   // a leaked field must never be read
-      fr.bearings = fr.bearings.map(b => guard(b, new Set(['rid', 'theta'])));
+      fr.bearings = fr.bearings.map(b => guard(b, new Set(['rid', 'theta', 'phi'])));
       ekf.step(guard(fr, allowed));
     }
   } catch (e) { err = e.message; }
   let needsRx = false; try { new BiasEKF({}); } catch (e) { needsRx = true; }
   check('B8 firewall: step() reads only frame fields, and the receiver sites come from the caller', !err && needsRx,
     err || `fields read: ${[...touched].filter(k => allowed.has(k)).join(', ')}`);
+}
+
+// B10. Elevation is used and adds information about the TRUE position (hence about b = z − p): with phi the update
+//      runs 2 scalar updates per receiver (nBrg 4 instead of 2), the posterior σ_b and σ_pz after 20 s are no larger
+//      than azimuth-only, and a 10 m horizontal offset is still recovered. (At 300 m range a 1.5° elevation error is
+//      ~8 m, so the gain over the GPS altitude itself is small; reported below, not asserted.)
+{
+  const run = el => {
+    const sz = [], sb = [], bErr = []; let nb = 0;
+    for (let trial = 1; trial <= 40; trial++) {
+      const rng = makeRng(2000 + trial), ekf = new BiasEKF(ekfOpts);
+      const p = [380 + 40 * rng.gauss(), 280 + 40 * rng.gauss(), 40];
+      let r;
+      for (let k = 0; k < 40; k++) r = ekf.step(frameOf(rng, k * DT, k, p, [10, 0], bearingsOf(rng, p, RX, el)));
+      noteP(ekf);
+      nb = r.nBrg; sz.push(Math.sqrt(ekf.P[2][2])); sb.push(Math.sqrt(Math.max(r.Pbb[0][0], r.Pbb[1][1]))); bErr.push(Math.hypot(r.b[0] - 10, r.b[1]));
+    }
+    return { sz: mean(sz), sb: mean(sb), bErr: mean(bErr), nb };
+  };
+  const a = run(false), b = run(true);
+  check('B10 elevation used (4 bearing updates), σ_b and σ_pz no larger than azimuth-only, 10 m offset still recovered within 3.5 m',
+    a.nb === 2 && b.nb === 4 && b.sb <= a.sb * 1.02 && b.sz <= a.sz * 1.02 && b.bErr < 3.5,
+    `σ_b ${f(a.sb)} → ${f(b.sb)} m, σ_pz ${f(a.sz)} → ${f(b.sz)} m, mean |b̂ − b| ${f(a.bErr)} → ${f(b.bErr)} m`);
+}
+
+// B11. Near a receiver the angles change fast with position, so the linearised update is overconfident.
+//      Inflating the bearing noise within nearR (150 m) by (nearR/ρ)² keeps the honest NEES of b̂ lower
+//      (closer to χ²(2) = 2) than the same filter without inflation, on a flight that stays within 150 m of R1.
+{
+  const run = nearR => {
+    let s = 0, n = 0, maxT = 0;
+    for (let trial = 1; trial <= 60; trial++) {
+      const rng = makeRng(3000 + trial), ekf = new BiasEKF({ ...ekfOpts, nearR });
+      const p = [RX[0].x + 60 + 30 * rng.gauss(), RX[0].y + 60 + 30 * rng.gauss(), 30], v = [8 * rng.gauss(), 8 * rng.gauss(), 1];
+      for (let k = 0; k < 40; k++) {
+        if (k > 0) for (let i = 0; i < 3; i++) { const a = 6 * rng.gauss(); p[i] += v[i] * DT + 0.5 * a * DT * DT; v[i] += a * DT; }
+        const r = ekf.step(frameOf(rng, k * DT, k, p, [0, 0], bearingsOf(rng, p)));
+        noteP(ekf);
+        if (k >= 10) { const [[A, C], [, D]] = r.Pbb, e = r.b; s += (D * e[0] ** 2 - 2 * C * e[0] * e[1] + A * e[1] ** 2) / (A * D - C * C); n++; maxT = Math.max(maxT, r.T); }
+      }
+    }
+    return { nees: s / n, maxT };
+  };
+  const off = run(0), on = run(150);
+  check('B11 within 150 m of a receiver, noise inflation lowers the honest NEES of b̂ (nearer 2) and the false-alarm tail',
+    on.nees < off.nees && on.maxT < off.maxT, `NEES ${f(off.nees)} → ${f(on.nees)}; max T ${f(off.maxT)} → ${f(on.maxT)}`);
 }
 
 // B9. A frame that is not newer than the last one is ignored (returns null, state unchanged).

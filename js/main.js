@@ -7,8 +7,10 @@ import { View3D, QUALITY } from './view3d.js';
 import { ATTACKS, makeAttack } from './attacks.js';
 import { makeFrame } from './broadcast.js';
 import { DetectorBank } from './detectors.js';
-import { genAutoTraj, Recorder } from './traj.js';
-import { collectHonest, thresholdsFrom } from './calibrate.js';
+import { Recorder } from './traj.js';
+import { genHonestSet, genQuadTraj } from './autopilot3d.js';
+import { collectHonest, thresholdsByMode, hFor } from './calibrate.js';
+import { addFused } from './detectors.js';
 import { runBench, BENCH_TYPES } from './benchmark.js';
 import { View, drawPilot, drawConsole } from './render.js';
 import { initLayout } from './layout.js';
@@ -23,7 +25,10 @@ const setWidth = (el, s) => { if (el._w !== s) { el._w = s; el.style.width = s; 
 const opts = { ...DEFAULTS };
 let rng = makeRng((Date.now() % 1e9) | 0);
 const rec = new Recorder();
-let autoTraj = null, honestCol = null, calSrc = 'autopilot flights', h = null;
+// hm = { mode: thresholds } from calibrate.js (one group 'all' when calibrated on recorded flying); h = the flat
+// thresholds of the current flight mode, re-picked when the mode changes.
+let autoTraj = null, honestCol = null, calSrc = 'autopilot flights', hm = null, h = null;
+const modeKey = () => (S.mode === 'acro' ? 'fpv' : 'beginner');   // calibration's name for the flight mode
 
 const S = {
   drone: new Quad(), mode: 'beginner', cam: 'chase', crashT: null, flightT: 0, hudAcc: 0, t: 0, nextPkt: 0, seq: 0, bank: null,
@@ -66,15 +71,16 @@ function calibrate(src) {
     honestCol = poolHonest(mine);
     calSrc = 'your recorded flying';
   } else {
-    autoTraj = autoTraj || genAutoTraj(7, 30);
-    honestCol = collectHonest(autoTraj, opts, 11, 4);
+    autoTraj = autoTraj || genHonestSet(7, 30);          // one 30 min flight per mode, each carrying .mode
+    honestCol = collectHonest(autoTraj, opts, 11, 2);
     calSrc = 'autopilot flights';
   }
   applyThresholds();
 }
 
 function applyThresholds() {
-  h = thresholdsFrom(honestCol, opts);
+  hm = thresholdsByMode(honestCol, opts);
+  h = hFor(hm, modeKey());
   resetTrack(true);
   $('calinfo').textContent = `Calibrated on ${calSrc} · ${Math.round(honestCol.minutes)} min honest · target ${fmtFA()}`;
   $('calinfo').title = `Thresholds calibrated on ${calSrc} (${Math.round(honestCol.minutes)} min of honest flying, replayed with fresh noise) so each detector gives about ${fmtFA()} when nothing is wrong.`;
@@ -84,9 +90,7 @@ function applyThresholds() {
 // The detection side gets only receiver-side settings (bearing noise, packet rate), never the
 // attacker's (type, drift speed, jump sizes, smart flag): TF-32.
 const detOpts = () => ({ bearingSigDeg: opts.bearingSigDeg, rate: opts.rate });
-// Fused detectors (config.js entries with `fuse`) are built outside the bank from their members'
-// statistics, each over its own threshold, as fuse() in detectors.js does. None listed: nothing to do.
-const FUSED = DETECTORS.filter(d => d.fuse);
+// Fused detectors (config.js entries with `fuse`) are added after bank.process by addFused(stats, h).
 
 function resetTrack(clearCounts) {
   S.bank = new DetectorBank(h, detOpts());
@@ -167,8 +171,7 @@ function onPacket() {
   S.reports.push(f.pos); if (S.reports.length > 80) S.reports.shift();
 
   // ---- truth firewall: the detector bank only ever receives the frame ----
-  const s = S.bank.process(f);
-  if (s) for (const d of FUSED) s[d.id] = Math.max(...d.fuse.map(m => s[m] / h[m]));
+  const s = addFused(S.bank.process(f), h);
   if (S.bank.kf.ready) { S.est.push(S.bank.kf.pos()); if (S.est.length > 80) S.est.shift(); }
   if (!s) { boardDirty = true; return; }
   S.stats = s;
@@ -247,6 +250,8 @@ const MODE_CAM = { beginner: 'chase', acro: 'fpv' };
 
 function setMode(m) {
   S.mode = m;
+  const nh = hFor(hm, modeKey());
+  if (nh && nh !== h) { h = nh; resetTrack(true); }       // the other mode has its own thresholds: new track, counts restart
   sticks.setMode(m, { airborne: !S.drone.onGround });
   setCam(MODE_CAM[m]);
   document.querySelectorAll('.fm').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m ? 'true' : 'false'));
@@ -473,14 +478,14 @@ $('runBench').addEventListener('click', async () => {
       $('bnote').textContent = `Needs ${need} s of continuous flight (no crash, respawn or reset). Longest so far: ${rec.longestSeconds.toFixed(0)} s.`;
       return;
     }
-    traj = rec.traj();
-  } else traj = genAutoTraj(99, 20);
+    traj = rec.traj();                                     // no .mode: a flat h is used below
+  } else traj = genQuadTraj(99, 20, modeKey());
   const btn = $('runBench');
   btn.disabled = true;
   $('bnote').textContent = 'Running…';
   try {
     const res = await runBench({
-      traj, opts: { ...opts }, h, prm: { ...opts }, trials: +trialsEl.value,
+      traj, opts: { ...opts }, h: src === 'mine' ? hFor(hm, modeKey()) : hm, prm: { ...opts }, trials: +trialsEl.value,
       onProgress: p => { $('prog').style.width = (p * 100).toFixed(0) + '%'; }
     });
     renderBench(res, src);
@@ -506,7 +511,7 @@ function renderBench(res, src) {
   }).join('');
   const cell = (r, ty) => `<td class="${best[ty].some(x => x.id === r.id) ? 'best' : ''}">${Math.round(r[ty].pd * 100)}% · ${r[ty].med === null ? '–' : r[ty].med.toFixed(1) + ' s'}</td>`;
   $('bres').innerHTML = `<table><thead><tr><th>Detector</th><th>Jump A</th><th>Jump B</th><th>Drift</th><th>Alarmed on GPS glitch</th><th>False alarms per 10 min</th></tr></thead><tbody>` +
-    res.rows.map(r => `<tr><td><b>${r.id}</b>${r.name}</td>${cell(r, 'jumpA')}${cell(r, 'jumpB')}${cell(r, 'drift')}<td>${Math.round(r.glitch * 100)}%</td><td>${r.fa.toFixed(2)}</td></tr>`).join('') +
+    res.rows.map(r => `<tr><td><b>${r.id}</b>${r.name}</td>${cell(r, 'jumpA')}${cell(r, 'jumpB')}${cell(r, 'drift')}<td>${Math.round(r.glitch * 100)}%</td><td title="95% interval ${r.faCI[0].toFixed(2)} to ${r.faCI[1].toFixed(2)}">${r.fa.toFixed(2)} <small>(${r.faCI[0].toFixed(2)}–${r.faCI[1].toFixed(2)})</small></td></tr>`).join('') +
     `</tbody></table>`;
   $('bnote').textContent = `${res.trials} trials per attack on ${src === 'mine' ? 'your recorded flying' : 'a 20 min autopilot flight'}, ${Math.round(res.honestMin)} min of honest flying measured. Cells show the share caught within ${CFG.bench.Tmax} s and the median delay (delays come in whole packets, so ties are common on big jumps). Packet rate ${opts.rate} Hz, bearing noise ${opts.bearingSigDeg}°, ${opts.smart ? 'smart' : 'naive'} attacker.`;
 }
@@ -524,7 +529,7 @@ log('Calibrated. W climbs, arrows move, M switches to FPV mode.');
 // Test hook for tests/mainflow.html: live state plus the actions that page drives (advance replaces the
 // frame loop there, seed makes a run repeatable). The app itself never uses it.
 window.__sdb = {
-  S, rec, opts, advance, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts,
-  get h() { return h; }, get honestCol() { return honestCol; }, seed: s => { rng = makeRng(s); }
+  S, rec, opts, advance, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts, setMode,
+  get h() { return h; }, get hm() { return hm; }, get honestCol() { return honestCol; }, seed: s => { rng = makeRng(s); }
 };
 requestAnimationFrame(loop);

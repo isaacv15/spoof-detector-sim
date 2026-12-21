@@ -205,6 +205,33 @@ for (const [lbl, h] of [['h.D5 = 8', { D5: 8 }], ['h = {} (∞)', {}]]) {
     check('7a2 only the newest bearing off by 5° → D6 equals its single-frame χ²', rel < 1e-6, `D6 ${f(s.D6, 4)} vs Σu² ${f(c, 4)}, rel. diff ${rel.toExponential(1)}`);
   }
 
+  // 7a3. Elevation channel: the frame carries phi, only the newest elevation at R2 is off by 4°, everything else exact.
+  // D6 then equals that single elevation residual's χ²: u = e/√(σθ² + ((Δz σp)² + (ρ σpz)²)/d⁴), d² = ρ² + Δz².
+  {
+    const tr = line([300, 180, 40], [5, 2, 0]), bank = new DetectorBank({}, opts);
+    let s = null, u2 = NaN;
+    for (let k = 0; k < 30; k++) {
+      const p = tr(k * DT).p;
+      const fr = { t: k * DT, seq: k + 1, pos: p.slice(), vel: [5, 2, 0], bearings: CFG.receivers.map(r => ({
+        rid: r.id, theta: Math.atan2(p[1] - r.y, p[0] - r.x), phi: Math.atan2(p[2] - r.z, Math.hypot(p[0] - r.x, p[1] - r.y)) })) };
+      if (k === 29) {
+        fr.bearings[1].phi += 4 * Math.PI / 180;
+        const r = CFG.receivers[1], rho2 = Math.max(400, (p[0] - r.x) ** 2 + (p[1] - r.y) ** 2), dz = p[2] - r.z, d2 = rho2 + dz * dz;
+        u2 = (4 * Math.PI / 180) ** 2 / (sig * sig + ((dz * CFG.gps.sigP) ** 2 + rho2 * (CFG.gps.sigPz ?? CFG.gps.sigP) ** 2) / (d2 * d2));
+      }
+      s = bank.process(fr);
+    }
+    const rel = Math.abs(s.D6 - u2) / u2;
+    check('7a3 only the newest elevation (R2) off by 4° → D6 equals that elevation’s single-frame χ²', rel < 1e-6, `D6 ${f(s.D6, 4)} vs u² ${f(u2, 4)}, rel. diff ${rel.toExponential(1)}`);
+    const bank0 = new DetectorBank({}, opts); let s0 = null;
+    for (let k = 0; k < 30; k++) {
+      const p = tr(k * DT).p;
+      s0 = bank0.process({ t: k * DT, seq: k + 1, pos: p.slice(), vel: [5, 2, 0], bearings: CFG.receivers.map(r => ({
+        rid: r.id, theta: Math.atan2(p[1] - r.y, p[0] - r.x), phi: Math.atan2(p[2] - r.z, Math.hypot(p[0] - r.x, p[1] - r.y)) })) });
+    }
+    check('7a4 exact azimuth + elevation → D6 = 0', Math.abs(s0.D6) < 1e-9, `D6 ${s0.D6.toExponential(1)}`);
+  }
+
   // 7b/7c. Why: a smart drift keeps the packet self-consistent (D2–D5 blind) but the bearing residual grows like a
   // ramp, which the GLR integrates. Flight ~250–430 m from the receivers (the 580 m baseline keeps the
   // mid-field ≥ 290 m from both), drift starts after 20 s honest.

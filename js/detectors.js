@@ -1,5 +1,5 @@
 // DETECTION SIDE — this module must never see the truth.
-// Its only input is a frame from broadcast.js: { t, seq, pos: [x, y, z], vel: [vx, vy, vz], bearings: [{ rid, theta }] },
+// Its only input is a frame from broadcast.js: { t, seq, pos: [x, y, z], vel: [vx, vy, vz], bearings: [{ rid, theta, phi }] },
 // plus the fixed receiver sites and noise levels from config.js (things a real platform knows).
 // Every detector turns the stream into one test statistic; an alarm is statistic > threshold.
 //
@@ -11,8 +11,8 @@
 //     D3  single-packet NIS of a 3-D constant-velocity Kalman filter (KF3D, σa = 20 m/s² for both modes).
 //     D4  the same NIS summed over the last W packets.
 //     D5  CUSUM on the NIS, capped at cap5 × threshold and reset to 0 when an alarm episode ends (TF-24).
-//     D6  RF bearing: the signed bearing residual against the RAW reported position, tested for a ramp
-//         with unknown start (GLR). A drift makes the residual grow linearly, which this test integrates.
+//     D6  RF bearing: the signed azimuth and elevation residuals against the RAW reported position, tested
+//         for a ramp with unknown start (3-D GLR). A drift makes the residual grow linearly, which this test integrates.
 //     D8  bias EKF (kalman.js BiasEKF): estimates the broadcast offset b̂ from position + bearings;
 //         statistic T = b̂ᵀ P_bb⁻¹ b̂, held at 0 for the first d8Warmup seconds of a track.
 //   fuse(stats, h, members) / addFused(stats, h)
@@ -76,15 +76,16 @@ export class DetectorBank {
     this.kf = new KF3D({ sigA: CFG.kf.sigA, sigP: g.sigP, sigPz: this.sigP[2] });
     this.useD6 = need.has('D6');
     this.ekf = need.has('D8') ? new BiasEKF({
-      receivers: CFG.receivers, sigA: CFG.kf.sigA, qb: CFG.det.qb,
+      receivers: CFG.receivers, sigA: CFG.kf.sigA, qb: CFG.det.qb, nearR: CFG.det.nearR,
       sigP: g.sigP, sigPz: this.sigP[2], bearingSigDeg: this.bearingSigDeg
     }) : null;
     this.rids = CFG.receivers.map(r => r.id);
+    this.chans = [...this.rids, ...this.rids.map(id => id + ':el')];   // D6 residual channels: azimuth, elevation
     this.rx = new Map(CFG.receivers.map(r => [r.id, r]));
     this.n = 0;
     this.win = [];
     this.c5 = { g: 0, al: false };   // D5 CUSUM state
-    this.hist = [];                  // D6: recent { t, u: { rid: normalised residual } }
+    this.hist = [];                  // D6: recent { t, u: { channel: normalised residual } }
     this.d8 = null;                  // D8: latest EKF output { T, b, Pbb, p, v, ... } (for display)
     this.last = null;
   }
@@ -139,13 +140,15 @@ export class DetectorBank {
     return o;
   }
 
-  // D6 — the bearing points at the REAL emitter. Residual against the raw reported position:
-  //   e = wrap(θ − atan2(y − r_y, x − r_x)),  var = σθ² + σp²/ρ²  (bearing noise + position noise seen at range ρ)
-  //   u = e/√var  (signed, ≈ N(0, 1) when honest)
+  // D6 — the bearing points at the REAL emitter. Residual against the raw reported position, per receiver:
+  //   azimuth    e = wrap(θ − atan2(y − r_y, x − r_x)),  var = σθ² + σp²/ρ²  (bearing noise + position noise seen at range ρ)
+  //   elevation  e = wrap(φ − atan2(z − r_z, ρ)),        var = σθ² + ((Δz σp)² + (ρ σpz)²)/d⁴,  d² = ρ² + Δz²
+  //              (only when the frame is 3-D and carries φ; it senses the drop in range a horizontal spoof causes)
+  //   u = e/√var  (signed, ≈ N(0, 1) when honest); every (receiver, azimuth/elevation) pair is its own channel
   // A drift makes u grow like a ramp s·(t − τ) from an unknown start τ. For each candidate τ (each packet
   // time in the last glrWin seconds) the least-squares slope gives the log-likelihood ratio
   //   G(τ) = Σᵢ Aᵢ²/Bᵢ,  Aᵢ = Σₖ (tₖ − τ) uᵢₖ,  Bᵢ = Σₖ (tₖ − τ)²   (sum over packets after τ, per receiver i)
-  // and the statistic is max over τ. With τ just before the newest packet, G is that packet's χ², so a jump
+  // (per channel i, summed over all azimuth and elevation channels) and the statistic is max over τ. With τ just before the newest packet, G is that packet's χ², so a jump
   // is still caught at once. One backward pass with running sums makes it O(window) per packet.
   bearingGLR(f) {
     const sig = this.bearingSigDeg * D2R, sp2 = this.sigP[0] ** 2;
@@ -156,17 +159,22 @@ export class DetectorBank {
       const dx = f.pos[0] - r.x, dy = f.pos[1] - r.y;
       const rho2 = Math.max(400, dx * dx + dy * dy);
       u[b.rid] = wrap(b.theta - Math.atan2(dy, dx)) / Math.sqrt(sig * sig + sp2 / rho2);
+      if (f.pos.length > 2 && Number.isFinite(b.phi)) {
+        const dz = f.pos[2] - (r.z || 0), d2 = rho2 + dz * dz;
+        const v = sig * sig + ((dz * this.sigP[0]) ** 2 + rho2 * this.sigP[2] ** 2) / (d2 * d2);
+        u[b.rid + ':el'] = wrap(b.phi - Math.atan2(dz, Math.hypot(dx, dy))) / Math.sqrt(v);
+      }
     }
     const H = this.hist;
     H.push({ t: f.t, u });
     while (H.length > 1 && f.t - H[0].t >= CFG.det.glrWin) H.shift();
-    const R = this.rids.length, K = H.length, t0 = f.t;   // times relative to the newest packet keep sums small
+    const C = this.chans, R = C.length, K = H.length, t0 = f.t;   // times relative to the newest packet keep sums small
     const Su = new Float64Array(R), Stu = new Float64Array(R), St = new Float64Array(R), Stt = new Float64Array(R), N = new Float64Array(R);
     let best = 0;
     for (let a = K - 1; a >= 0; a--) {
       const t = H[a].t - t0, ua = H[a].u;
       for (let i = 0; i < R; i++) {
-        const v = ua[this.rids[i]];
+        const v = ua[C[i]];
         if (v === undefined) continue;
         Su[i] += v; Stu[i] += t * v; St[i] += t; Stt[i] += t * t; N[i]++;
       }

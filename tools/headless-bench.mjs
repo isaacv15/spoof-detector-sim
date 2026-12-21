@@ -6,6 +6,7 @@
 // against tests/baseline/bench-30.txt. `spread` adds the threshold range over 5 calibration seeds (slow).
 //
 // What it does
+//   0. Frames carry azimuth + elevation per receiver (broadcast.js); D6 and D8 use both, D8 inflates bearing noise within 150 m of a receiver.
 //   1. Calibration PER FLIGHT MODE: honest 3-D autopilot flights in each mode (beginner, FPV), replayed with
 //      fresh noise; each mode gets its own thresholds that give the target alarm-EPISODE rate in that mode.
 //   2. Held-out false alarms: different flights and noise, every detector, per mode (episodes per 10 min).

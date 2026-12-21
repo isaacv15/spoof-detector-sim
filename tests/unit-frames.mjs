@@ -1,6 +1,6 @@
 // Unit checks for js/broadcast.js (3-D frames) and js/traj.js (3-D sampling, Recorder segment breaks, TF-35).
 // Run: node tests/unit-frames.mjs   or   jsc -m tests/unit-frames.mjs
-import { makeFrame, bearingFrom } from '../js/broadcast.js';
+import { makeFrame, bearingFrom, elevationFrom } from '../js/broadcast.js';
 import { sampleTraj, Recorder } from '../js/traj.js';
 import { DetectorBank } from '../js/detectors.js';
 import { collectHonest, thresholdsFrom } from '../js/calibrate.js';
@@ -69,8 +69,30 @@ const T2 = { p: [300, 200], v: [5, -3] };               // the same state from t
     ok2 && ok3, `2-D frame ${a.pos.length}-D matches old ${ok2}; 3-D x/y/bearings match 2-D ${ok3}`);
 }
 
-// F4. The detectors use the altitude now (D2/D3 are 3-D, χ²(3)), but the bearing detector D6 is horizontal:
-//     3-D frames and the same frames cut to 2-D give bit-identical D6, and the 3-D frames give 3-D statistics.
+// F3b. Elevation: a 3-D truth adds phi per receiver (atan2(Δz, ρ) from the REAL position + the same angular noise),
+//      drawn after everything else; a 2-D truth has no phi and draws nothing extra.
+{
+  const sig = opts.bearingSigDeg * Math.PI / 180, N = 4000;
+  const ref = makeRng(33), r3 = makeRng(33);
+  const a = makeFrame(r3, 0, 1, T3, null, opts);
+  for (let i = 0; i < 4 + CFG.receivers.length + 2; i++) ref.gauss();   // x, y, vx, vy, azimuths, z, vz
+  const exp = CFG.receivers.map(r => elevationFrom(r, T3.p) + sig * ref.gauss());
+  const sameEl = a.bearings.every((q, i) => q.phi === exp[i]) && r3() === ref();
+  const r2 = makeRng(34), has2 = makeFrame(r2, 0, 1, T2, null, opts).bearings.some(q => 'phi' in q);
+  // unbiased, with the configured angular noise; the spoofed position must not move it (scenario a)
+  const rr = makeRng(35), att = { b: [60, -80], bdot: [0, 0], spoofVel: false }, e0 = [], e1 = [];
+  for (let k = 0; k < N; k++) {
+    const fr = makeFrame(rr, k * 0.5, k, T3, att, opts);
+    e0.push(fr.bearings[0].phi - elevationFrom(CFG.receivers[0], T3.p));
+  }
+  const ok = sameEl && !has2 && Math.abs(mean(e0)) < 3 * sig / Math.sqrt(N) && Math.abs(std(e0) / sig - 1) < 0.05;
+  check('F3b phi = elevation of the TRUE position + bearing noise, drawn after z; 2-D truth has none; spoof offset does not move it',
+    ok, `draw order ${sameEl}, 2-D has phi ${has2}, mean err ${f(mean(e0) * 1000, 2)} mrad, σ ${f(std(e0) / sig, 3)}× configured`);
+}
+
+// F4. The detectors use the altitude now (D2/D3 are 3-D, χ²(3)). D6 uses azimuth + elevation on 3-D frames,
+//     but on 2-D-cut frames (no height, so no elevation) it is the azimuth-only statistic: 3-D frames with phi
+//     removed and the same frames cut to 2-D give bit-identical D6, and the 3-D frames give 3-D statistics.
 //     (Before the detection redesign this checked that ALL of D1–D7 ignored the altitude.)
 {
   const rng = makeRng(4), A = new DetectorBank({}, opts), B = new DetectorBank({}, opts);
@@ -80,13 +102,13 @@ const T2 = { p: [300, 200], v: [5, -3] };               // the same state from t
     const fr = makeFrame(rng, t, k, tr, null, opts);
     if (fr.pos.length === 3 && fr.vel.length === 3) n3++;
     const fr2 = { ...fr, pos: fr.pos.slice(0, 2), vel: fr.vel.slice(0, 2) };
-    const s = A.process(fr), s2 = B.process(fr2);
+    const s = A.process({ ...fr, bearings: fr.bearings.map(({ rid, theta }) => ({ rid, theta })) }), s2 = B.process(fr2);
     if (!s || !s2) { if (!!s !== !!s2) diff++; continue; }
     rows++;
     if (s.D6 !== s2.D6) diff++;
   }
   dims3 = A.kf.dims;
-  check('F4 D6 (horizontal) bit-identical on 3-D vs 2-D-cut frames; the filter runs 3-D on 3-D frames', n3 === 600 && diff === 0 && rows > 500 && dims3 === 3 && B.kf.dims === 2,
+  check('F4 D6 azimuth-only is bit-identical on 3-D (phi removed) vs 2-D-cut frames; the filter runs 3-D on 3-D frames', n3 === 600 && diff === 0 && rows > 500 && dims3 === 3 && B.kf.dims === 2,
     `${n3}/600 frames 3-D, ${rows} stat rows, ${diff} differing D6 values, filter dims ${dims3} / ${B.kf.dims}`);
 }
 

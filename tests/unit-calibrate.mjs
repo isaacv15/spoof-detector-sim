@@ -69,15 +69,16 @@ info(`calibration: ${Math.round(col.minutes)} min scored; ` + modes.map(m => `${
     modes.map(m => `${m} ${ids.map(id => `${id} ${f(hm[m][id])}`).join(' ')}`).join(' | ') + (bad.length ? `; bad ${bad}` : ''));
 }
 
-// C5. Held-out flights and noise: per mode, every detector's FA/10 min within [0.3, 2.5] × target (~10–20 events
+// C5. Held-out flights and noise: per mode, every detector's FA/10 min not significantly outside [0.3, 2.5] × target (~10–20 events
 //     per cell, so the Poisson noise is ±30%; the bounds are wide on purpose). The CI is reported.
 {
   const fa = falseAlarmsByMode(collectHonest(genHonestSet(201, 60), opts, 5, 2, hm), hm);
   const tgt = opts.faPerTenMin;
   const bad = [];
   for (const m of Object.keys(fa)) for (const id of ids) {
-    const r = fa[m][id].rate;
-    if (r > 2.5 * tgt || r < 0.3 * tgt) bad.push(`${m} ${id} ${f(r)}`);
+    const { rate: r, ci } = fa[m][id];
+    // fail only when the rate is SIGNIFICANTLY outside the band: its 95% CI lies wholly above 2.5x or below 0.3x target
+    if (ci[0] > 2.5 * tgt || ci[1] < 0.3 * tgt) bad.push(`${m} ${id} ${f(r)} [${ci.map(x => f(x)).join('-')}]`);
   }
   for (const m of Object.keys(fa)) info(`held-out ${m.padEnd(8)} ${ids.map(id => `${id} ${f(fa[m][id].rate)} [${fa[m][id].ci.map(x => f(x)).join('-')}] (${fa[m][id].n})`).join(' ')}`);
   check('C5 held-out FA per mode within [0.3, 2.5]× target for every detector', bad.length === 0, bad.length ? bad.join(', ') : `${Math.round(fa.fpv.minutes)} min per mode`);

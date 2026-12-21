@@ -121,5 +121,9 @@ Committed as a checkpoint on request while agents were still working; the unit t
 - Layout (css, index.html, js/layout.js): every detector row visible at 1280×720 in Pilot; header fits down to 300 px; slider accessible names, live region, canvas roles; touch scrolling on narrow screens.
 - New tests: unit-detectors (25), unit-calibrate (9), mainflow (23), input-keys (14), ui-layout (93). Full run 19/19 pass. README and CLAUDE.md detector descriptions updated.
 
-## 15. Workflow refactor 2, assets and story (2026-12-21), v15 (in progress)
+## 15. Per-mode wiring, elevation angles, workflow refactor 2 (2026-12-21), v15
 - .claude/agents (architect on Opus, others Sonnet), quiet npm test, docs/study-guide.md, DECISIONS.md, IDEAS.md, ASSETS.md, docs/PROJECT_STORY.md; CLAUDE.md workflow rules rewritten.
+- js/main.js: the app calibrates per flight mode on 3-D flights (thresholdsByMode, hFor, genHonestSet); switching mode re-picks thresholds and starts a fresh track; false-alarm CI shown. tests/mainflow.html now 31 checks.
+- Elevation angle per receiver (js/broadcast.js, receiver height z = 8 m): D6 ramp test runs on azimuth and elevation, D8 gets elevation updates, and BiasEKF bearing noise is inflated within 150 m of a receiver (honest NEES there 3.9 -> 0.77).
+- Bench changed: the extra elevation noise draws shifted every later draw, so D2-D5 cells moved by noise only; D6 thresholds 17 -> 21 (more channels); drift still caught 100% by D6/D7/D8 in ~7-8.5 s. Elevation helps only slightly for horizontal spoofs.
+- unit-calibrate C5 now fails only when a rate's 95% CI lies wholly outside [0.3, 2.5]x target. Beginner D6 held-out false alarms run ~2.4 per 10 min (target 1): open, see HANDOFF.
