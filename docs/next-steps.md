@@ -73,9 +73,6 @@ A new session resumes from this file: read it top to bottom, then continue the l
 | TF-33 | Benchmark median taken over caught trials only; "3% · 3.8 s" shown as reliable; FA column ±45% shown to 2 decimals. | bench output | benchmark.js:58-63. Low. |
 | TF-35 | **High.** Recorder treats a respawn teleport as honest flight → "calibrate on my flying" thresholds inflate 5–70× (D3 15→818, D5 15→1103). Detection audit #12 confirms: acro with a crash every 90 s → D3 12.7→2471, D5 10.5→11385, D6 11.3→35.9; D7 is blinded too. | dev/phys-recorder-teleport.mjs | main.js:288 keeps recording; traj.js:28-35 has no segment breaks. |
 | TF-36 | Pressing M mid-air (beginner→acro) sets throttle to 0 → crash from ≤6 m. | dev/phys-mode-switch.mjs | sticks.js:77 sets ly=−1. Med. |
-| TF-37 | Walls and ground skids zero velocity instantly (35 m/s wall hit → ~5.5 FA); a 40 m/s, 60° ground hit isn't a crash. Overlaps TF-29. | dev/phys-wall-fa.mjs, dev/phys-ground-speed.mjs | quad.js:274-278 wall clamp, :269-270 friction, :263 crash test uses only vertical speed and tilt. Med. |
-| TF-38 | Switching acro→beginner exactly inverted never recovers (b3×d = 0 at 180°). | dev/phys-inverted.mjs | quad.js:219-226. Low. |
-| TF-39 | A slow upside-down touchdown isn't a crash; the drone self-rights, or at exactly 180° stays stuck with no respawn. | dev/phys-inverted.mjs | quad.js ground contact. Low. |
 | TF-42 | Recorder sample-timing jitter (<2% effect on calibration). | dev/phys-recorder-jitter.mjs | main.js recorder. Low. |
 | TF-43 | Unused `Input` class in flight.js. | read | flight.js. Low (cleanup). |
 | TF-34 | Stale dev test: dev/sticks-test.html expects thrRate 1.2 (now 0.8). Fixed in the tests/ port. | dev/sticks-test.html#selftest | Test not updated after TF-19. Low. |
@@ -83,6 +80,9 @@ A new session resumes from this file: read it top to bottom, then continue the l
 ## Fixed
 | ID | What fixed it | Test that proves it |
 |---|---|---|
+| TF-37 | js/quad.js: ground contact crashes at >8 m/s horizontal or >90° tilt; skid at constant 0.5 g; walls crash at >6 m/s into the wall, slower contact bounces back (0.3); beginner soft fence stops 2 m short. Remaining: a crash frozen at the wall still feeds the detectors → fix with resetTrack on crash/respawn in main.js (TF-23). | tests/unit-quad-crash.mjs C1–C4, C7 |
+| TF-38 | js/quad.js:243-247: full-size correction past 90° error; roll about the nose axis at exactly 180°. | tests/unit-quad-crash.mjs C5 |
+| TF-39 | js/quad.js:288: touching the ground upside down (>90° tilt) is a crash at any speed. | tests/unit-quad-crash.mjs C6 |
 | TF-40 | js/attacks.js:23-31: the starting heading is the velocity direction if moving, else truth.yaw, else a seeded random heading. Bench byte-identical. | tests/unit-attacks.mjs A1/A2/A5 |
 | TF-41 | js/sticks.js reset() no longer clears held keys. | tests/unit-sticks-mode.mjs M5/M7 |
 | TF-36 (partial→done with main.js) | js/sticks.js setMode(mode,{airborne}) uses the hover stick value when airborne; main.js:211 passes `airborne: !S.drone.onGround` (main.js lands with the perf commit). | tests/unit-sticks-mode.mjs M1/M2 |
@@ -98,7 +98,19 @@ A new session resumes from this file: read it top to bottom, then continue the l
 | — | Docked console header overlapped Reveal truth (css/style.css `.ph b` nowrap). | Screenshot 1440×900 (v5). |
 
 ## Detection design decisions
-(To be filled by the step-3 review: keep / change / drop each detector, with reasons.)
+Full rationale, evidence tables, D8/GLR specs: docs/loop-status/detection-design.md (experiments in dev/dr/, re-run `jsc -m dev/dr/e4.mjs`).
+Thresholds are set once for both modes, because the receiver can't know the pilot's mode.
+- **D1 drop:** a speed bound can't be mode-blind; it only catches Jump A, which D3 already does. Closes TF-13.
+- **D2 change:** 3-D, each axis divided by its own noise.
+- **D3 keep**, on a loose 3-D CV KF (σa = 20). The IMM was tested and is worse (NIS spikes when it switches models), so it is deferred.
+- **D4 keep** (low priority).
+- **D5 change:** cap the CUSUM and reset it after an alarm (TF-24). Blind to drift by observability.
+- **D6 change:** compare the bearing with the raw reported position (mode-independent) and use a ramp GLR; smart drift is caught in 8.3–9.4 s instead of 11–13 s.
+- **D7 change:** max(D3/h3, D8/h8), computed outside the bank (TF-3), calibrated as one unit.
+- **D8 add:** EKF state [p, v, b_xy] with bearings; T = b̂ᵀP_bb⁻¹b̂; drift caught in 8.3–9.1 s; shows the size of the lie in metres.
+- Frames carry altitude; spoofs stay horizontal. A slow altitude-only spoof can't be caught without an elevation measurement (state this in the write-up).
+- **Intended bench changes:** D1 gone; D3–D5 catch Jump B less often (65–98% at 4–8 s), which is honest for a 40 m/s airframe; D6 drift ~9 s; D7 ~9 s; D8 ~8–9 s.
+- **Work packages:** A frames + recorder (broadcast.js, traj.js) · B KF3D + BiasEKF (kalman.js) · D 3-D autopilot port → then C detectors (detectors.js, config.js) → E calibration/scoring (calibrate.js, benchmark.js; both modes, episodes, ≥2×60 min, clear at onset, glitch excluded) → F main.js (respawn resetTrack TF-23, recorder breaks TF-35, slim opts TF-32).
 
 ## Ideas backlog
 Ranked by impact vs effort once the ideas agent runs. Starting list: D8 EKF "see through the spoof" view;

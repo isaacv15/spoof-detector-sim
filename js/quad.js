@@ -35,10 +35,18 @@
 //      ψ' = −yawRate·lx, mapped into the body as ψ'·Rᵀẑ so the attitude loop isn't fighting it.
 //
 // Ground, crash, walls
-//   z clamps at 0. Touchdown with v_z < −crashVz, or with tilt > crashTilt and |v| > crashSpeed, latches
-//   crashed (motion freezes until reset()). While landed and not producing lift the craft sits level on its
-//   legs (rates drive it level, yaw frozen) and ground friction kills sliding. Horizontal walls keep the
-//   craft wallMargin inside CFG.world, ceiling at QUAD.ceiling; the outward velocity component is zeroed.
+//   z clamps at 0. Ground contact latches crashed (motion freezes until reset()) when any of these hold:
+//     v_z < −crashVz (hard vertical hit), horizontal speed > crashSkid (fast skim into the ground),
+//     tilt > crashTilt with |v| > crashSpeed (tumbling in), or tilt > crashFlip (upside down, any speed).
+//   While landed and not producing lift the craft sits level on its legs (rates drive it level, yaw frozen)
+//   and Coulomb friction slows sliding at a constant μ·g (a skid, not an instant stop).
+//   Horizontal walls keep the craft wallMargin inside CFG.world. Hitting one with normal speed v_n > crashWall
+//   crashes; slower contact bounces: v_n → −e·v_n, and the sliding component loses μ·(1 + e)·v_n (impulse
+//   friction). Beginner mode also has a soft keep-in fence: within the last fenceBuf + v/fenceK metres the
+//   target velocity toward a wall shrinks as fenceK·(distance − fenceBuf), so it brakes before the wall.
+//   Ceiling at QUAD.ceiling: the upward velocity component is zeroed.
+//   Attitude error beyond 90° uses a unit-size b3 × d (and a fixed roll axis when exactly inverted), so the
+//   self-levelling loops never stall at 180° where sin(error) = 0.
 import { CFG } from './config.js';
 
 const D2R = Math.PI / 180;
@@ -76,10 +84,16 @@ export const QUAD = {
 
   // Ground and world
   kLevel: 6,            // levelling gain while sitting on the ground (1/s)
-  friction: 6,          // ground friction on horizontal speed (1/s)
+  mu: 0.5,              // ground / wall friction coefficient (–); a ground skid decelerates at μ·g
   crashVz: 6,           // vertical impact speed that crashes (m/s)
+  crashSkid: 8,         // horizontal speed at ground contact that crashes (m/s)
   crashTilt: 70 * D2R,  // tilt at touchdown that crashes when moving (rad)
   crashSpeed: 3,        // speed above which a tilted touchdown crashes (m/s)
+  crashFlip: 90 * D2R,  // tilt at ground contact that always crashes: props or top on the ground (rad)
+  crashWall: 6,         // wall impact speed (normal component) that crashes (m/s)
+  wallBounce: 0.3,      // coefficient of restitution for a slow wall bump (–)
+  fenceK: 0.5,          // beginner keep-in fence: target speed toward a wall per metre of room (1/s); kv/4 = no overshoot
+  fenceBuf: 2,          // beginner keep-in fence: stop this far short of the wall (m)
   wallMargin: 5,        // keep-in distance from the world edges (m)
   ceiling: 120          // max altitude (m)
 };
@@ -181,7 +195,11 @@ export class Quad {
     let sx = rx, sy = ry;
     const m = Math.hypot(sx, sy);
     if (m > 1) { sx /= m; sy /= m; }
-    const vtx = Q.vMax * (sy * fx + sx * fy), vty = Q.vMax * (sy * fy - sx * fx);
+    let vtx = Q.vMax * (sy * fx + sx * fy), vty = Q.vMax * (sy * fy - sx * fx);
+    // Keep-in fence: limit the target speed toward each wall to fenceK · (room left − fenceBuf)
+    const lo = Q.wallMargin + Q.fenceBuf, X = CFG.world.w - lo, Y = CFG.world.h - lo, kf = Q.fenceK;
+    vtx = clamp(vtx, kf * (lo - p[0]), kf * (X - p[0]));
+    vty = clamp(vty, kf * (lo - p[1]), kf * (Y - p[1]));
 
     // 2. Climb-rate command / altitude hold
     let vzt;
@@ -216,10 +234,17 @@ export class Quad {
   }
 
   // Body rates that rotate b3 toward unit vector d: ω_xy = k · Rᵀ(b3 × d), clamped to ±lim.
+  // |b3 × d| = sin(error) fades to 0 at 180°, so beyond 90° the error vector is held at unit size, and when
+  // exactly inverted (b3 × d ≈ 0) the body roll axis is used: the craft rolls upright instead of stalling.
   _attRates(dx, dy, dz, k, lim) {
     const R = this.R, wc = this._wc;
     const bx = R[2], by = R[5], bz = R[8];
-    const ex = by * dz - bz * dy, ey = bz * dx - bx * dz, ez = bx * dy - by * dx;
+    let ex = by * dz - bz * dy, ey = bz * dx - bx * dz, ez = bx * dy - by * dx;
+    if (bx * dx + by * dy + bz * dz < 0) {
+      const s = Math.hypot(ex, ey, ez);
+      if (s > 1e-6) { ex /= s; ey /= s; ez /= s; }
+      else { ex = R[0]; ey = R[3]; ez = R[6]; }           // world nose axis → pure roll in the body
+    }
     wc[0] = clamp(k * (R[0] * ex + R[3] * ey + R[6] * ez), -lim, lim);
     wc[1] = clamp(k * (R[1] * ex + R[4] * ey + R[7] * ez), -lim, lim);
     wc[2] = 0;
@@ -258,24 +283,40 @@ export class Quad {
     const Q = QUAD, p = this.p, v = this.v;
     if (p[2] <= 0) {
       p[2] = 0;
-      const sp = Math.hypot(v[0], v[1], v[2]);
+      const vh = Math.hypot(v[0], v[1]), sp = Math.hypot(vh, v[2]);
       const tilt = Math.acos(clamp(this.R[8], -1, 1));
-      if (-v[2] > Q.crashVz || (tilt > Q.crashTilt && sp > Q.crashSpeed)) {
-        this.crashed = true;
-        v.fill(0); this.w.fill(0); this.thr = 0;
+      if (-v[2] > Q.crashVz || vh > Q.crashSkid || tilt > Q.crashFlip || (tilt > Q.crashTilt && sp > Q.crashSpeed)) {
+        this._crash();
+        return;
       }
       if (v[2] < 0) v[2] = 0;
       this.onGround = true;
-      const f = Math.max(0, 1 - Q.friction * dt);
-      v[0] *= f; v[1] *= f;
+      // Coulomb skid: constant deceleration μ·g against the sliding direction, stopping exactly at 0
+      if (vh > 0) { const f = Math.max(0, 1 - Q.mu * Q.g * dt / vh); v[0] *= f; v[1] *= f; }
     } else this.onGround = false;
 
     if (p[2] > Q.ceiling) { p[2] = Q.ceiling; if (v[2] > 0) v[2] = 0; }
     const mg = Q.wallMargin, X = CFG.world.w - mg, Y = CFG.world.h - mg;
-    if (p[0] < mg) { p[0] = mg; if (v[0] < 0) v[0] = 0; }
-    else if (p[0] > X) { p[0] = X; if (v[0] > 0) v[0] = 0; }
-    if (p[1] < mg) { p[1] = mg; if (v[1] < 0) v[1] = 0; }
-    else if (p[1] > Y) { p[1] = Y; if (v[1] > 0) v[1] = 0; }
+    if (p[0] < mg) { p[0] = mg; if (v[0] < 0 && this._wall(0, 1)) return; }
+    else if (p[0] > X) { p[0] = X; if (v[0] > 0 && this._wall(0, 1)) return; }
+    if (p[1] < mg) { p[1] = mg; if (v[1] < 0 && this._wall(1, 0)) return; }
+    else if (p[1] > Y) { p[1] = Y; if (v[1] > 0 && this._wall(1, 0)) return; }
+  }
+
+  // Wall hit along axis n (0 = x, 1 = y), sliding axis t; velocity component v[n] points into the wall.
+  // Returns true if the impact crashed the craft.
+  _wall(n, t) {
+    const Q = QUAD, v = this.v, vn = Math.abs(v[n]);
+    if (vn > Q.crashWall) { this._crash(); return true; }
+    v[n] = -Q.wallBounce * v[n];                                     // restitution
+    const dvt = Math.min(Math.abs(v[t]), Q.mu * (1 + Q.wallBounce) * vn);   // impulse friction on the slide
+    v[t] -= Math.sign(v[t]) * dvt;
+    return false;
+  }
+
+  _crash() {
+    this.crashed = true;
+    this.v.fill(0); this.w.fill(0); this.thr = 0;
   }
 
   // Snapshot (fresh arrays, safe to keep). pitch > 0 = nose up, roll > 0 = right side down (HUD convention).

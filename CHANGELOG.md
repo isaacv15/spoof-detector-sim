@@ -82,3 +82,9 @@ Versions: v1 `61a52c5` · v2 `4860ea8` · v3 `2556e87` · v4 `3745905` · v5 `a8
 - TF-41: keys held through a respawn keep working.
 - TF-36: switching to FPV mid-air keeps a hover throttle (the sticks.js side; the main.js call ships with the perf commit).
 - New tests: tests/unit-sticks-mode.mjs (9), tests/unit-attacks.mjs (5). Bench output unchanged.
+
+## 8. Crash physics (2026-12-20), v8
+- TF-37: hard wall and ground hits crash; slow wall contact bounces back; the ground skid uses Coulomb friction; beginner mode has a soft fence 2 m from the walls.
+- TF-38: beginner mode recovers from exactly upside down. TF-39: an upside-down touchdown is a crash.
+- Detection design decided (docs/loop-status/detection-design.md, summary in next-steps).
+- New test: tests/unit-quad-crash.mjs (9). Bench output unchanged.
