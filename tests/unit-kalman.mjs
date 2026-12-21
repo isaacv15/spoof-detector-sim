@@ -13,7 +13,10 @@ import { CFG } from '../js/config.js';
 import { check, info, finish } from './lib/harness.mjs';
 
 const f = (x, n = 3) => x.toFixed(n);
-const sigA = CFG.kf.sigA, sigP = CFG.gps.sigP;
+// KF2D is the original 2-D filter, kept as the reference KF3D is checked against (tests/unit-kf3d.mjs K1).
+// The detectors now run KF3D with config kf.sigA = 20; these checks keep KF2D's original tuning (σa = 4)
+// because K1a/K6 are statements about a tight filter (a loose one barely smooths a straight line).
+const sigA = 4, sigP = CFG.gps.sigP;
 const CHI2_2_95 = 5.991, CHI2_2_999 = 13.816;
 
 // Simulate one run. truthAccel: σ of the white acceleration in the truth (0 = straight line).

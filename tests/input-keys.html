@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NOT RUN</title>
+<!-- Keyboard / input checks (TF-44..47, TF-53): form controls keep their keys, keyboard steps keep focus,
+     modifier keys are not sim input, held Space does not scroll, gamepad axis map persists.
+     Loads the CURRENT ../index.html (same loader as mainflow.html) for the main.js checks and uses a second
+     Sticks instance for the sticks.js ones. Result: document.title "ALL PASS input-keys: N checks" or "FAIL: names".
+     Run by tests/run.sh (headless Chrome --dump-dom). -->
+<style>#self{font:12px/1.5 monospace;white-space:pre-wrap;margin:0}</style>
+<script>
+window.requestAnimationFrame = () => 0;
+window.cancelAnimationFrame = () => {};
+(() => {
+  const lines = [], fails = [];
+  let pass = 0;
+  const check = (name, ok, detail = '') => {
+    if (ok) pass++; else fails.push(name);
+    lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  (' + detail + ')' : ''}`);
+  };
+  const errors = [];
+  addEventListener('error', e => errors.push('error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno));
+  addEventListener('unhandledrejection', e => errors.push('unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
+  const report = () => {
+    if (errors.length) fails.push(...errors);
+    const pre = document.getElementById('self') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'self' }));
+    pre.textContent = lines.join('\n') + (errors.length ? '\n' + errors.join('\n') : '');
+    document.title = fails.length ? `FAIL (${fails.length}): ${fails.join('; ')}` : `ALL PASS input-keys: ${pass} checks`;
+  };
+
+  async function load() {
+    const base = new URL('../index.html', location.href);
+    const res = await fetch(base, { cache: 'no-store' });
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const abs = (el, attr) => { if (el.hasAttribute(attr)) el.setAttribute(attr, new URL(el.getAttribute(attr), base).href); };
+    doc.querySelectorAll('[href]').forEach(el => abs(el, 'href'));
+    doc.querySelectorAll('[src]').forEach(el => abs(el, 'src'));
+    const scripts = [...doc.querySelectorAll('script')];
+    scripts.forEach(s => s.remove());
+    document.body.innerHTML = doc.body.innerHTML + '<pre id="self"></pre>';
+    for (const s of scripts) {
+      const n = document.createElement('script');
+      for (const a of s.attributes) n.setAttribute(a.name, a.value);
+      n.textContent = s.textContent;
+      document.body.appendChild(n);
+    }
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const key = (target, type, code, extra = {}) => {
+    const e = new KeyboardEvent(type, { code, key: extra.key || code, bubbles: true, cancelable: true, ...extra });
+    target.dispatchEvent(e);
+    return e;
+  };
+
+  async function run() {
+    for (let i = 0; i < 600 && !(window.__sdb && window.__sdb.h); i++) await sleep(50);
+    const A = window.__sdb;
+    if (!A || !A.h) { fails.push('app did not start (no window.__sdb)'); return; }
+    const { S } = A;
+
+    // TF-44: Space on a focused checkbox is the checkbox's, not the spoof toggle
+    const smart = document.getElementById('smart');
+    smart.focus();
+    const atk0 = !!S.atk;
+    key(smart, 'keydown', 'Space', { key: ' ' });
+    check('TF-44 Space on a focused checkbox does not toggle the spoof', !!S.atk === atk0);
+    if (S.atk) key(document.body, 'keydown', 'Space', { key: ' ' });   // leave no spoof running
+    const rate = document.getElementById('rate');
+
+    // TF-45: keyboard change keeps focus; pointer change releases it
+    rate.focus();
+    key(rate, 'keydown', 'ArrowDown');
+    rate.value = '5'; rate.dispatchEvent(new Event('change', { bubbles: true }));
+    check('TF-45 keyboard step on a select keeps focus', document.activeElement === rate);
+    const range = document.querySelector('input[type=range]');
+    if (range) {
+      range.focus();
+      key(range, 'keydown', 'ArrowRight');
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+      check('TF-45 keyboard step on a slider keeps focus', document.activeElement === range);
+      range.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      range.dispatchEvent(new Event('change', { bubbles: true }));
+      check('TF-45 pointer change on a slider releases focus', document.activeElement !== range);
+    } else check('TF-45 page has a slider', false);
+    rate.focus();
+    rate.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    rate.value = '2'; rate.dispatchEvent(new Event('change', { bubbles: true }));
+    check('TF-45 pointer change on a select releases focus', document.activeElement !== rate);
+
+    // sticks.js checks on a second instance
+    const { Sticks } = await import('../js/sticks.js');
+    try { localStorage.removeItem('sdb.gamepadAxes.v1'); } catch (_) {}
+    const calls = [];
+    const st = new Sticks({ onKey: e => { calls.push(e.code); return false; } });
+    const run1 = sec => { let v; for (let i = 0; i < sec * 120; i++) v = st.read(1 / 120); return v; };
+    st.setMode('beginner');
+
+    // TF-46: modifiers
+    key(document.body, 'keydown', 'KeyW', { ctrlKey: true });
+    check('TF-46 Ctrl+W is not stick input', run1(0.3).ly === 0);
+    key(document.body, 'keyup', 'KeyW');
+    key(document.body, 'keydown', 'KeyS', { metaKey: true });
+    check('TF-46 Cmd+S is not stick input', run1(0.3).ly === 0);
+    key(document.body, 'keyup', 'KeyS');
+    key(document.body, 'keydown', 'Digit1', { altKey: true });
+    check('TF-46 Alt+1 does not reach onKey', !calls.includes('Digit1'));
+    const ctl = key(document.body, 'keydown', 'KeyC', { ctrlKey: true });
+    check('TF-46 Ctrl+C is not preventDefault-ed', !ctl.defaultPrevented);
+    key(document.body, 'keydown', 'KeyD');
+    check('TF-46 precondition: D held yaws', run1(0.3).lx === 1);
+    key(document.body, 'keydown', 'MetaLeft', { key: 'Meta', metaKey: true });   // macOS: keyup of D never arrives
+    check('TF-46 pressing Meta clears held keys (no stuck yaw)', run1(0.3).lx === 0);
+    key(document.body, 'keyup', 'MetaLeft', { key: 'Meta' });
+
+    // TF-47: auto-repeat of Space must be preventDefault-ed so the page does not scroll
+    key(document.body, 'keydown', 'Space', { key: ' ' });
+    const rep = key(document.body, 'keydown', 'Space', { key: ' ', repeat: true });
+    check('TF-47 repeated Space keydown is preventDefault-ed', rep.defaultPrevented);
+    key(document.body, 'keyup', 'Space', { key: ' ' });
+
+    // TF-53: gamepad mapping persists
+    st.gamepadAxes = [2, 3, 0, 1];
+    let saved = null;
+    try { saved = localStorage.getItem('sdb.gamepadAxes.v1'); } catch (_) {}
+    check('TF-53 axis mapping is written to localStorage', saved === '[2,3,0,1]', String(saved));
+    const st2 = new Sticks({});
+    check('TF-53 a new Sticks restores the saved mapping', st2.gamepadAxes.join() === '2,3,0,1', st2.gamepadAxes.join());
+    try { localStorage.removeItem('sdb.gamepadAxes.v1'); } catch (_) {}
+  }
+
+  addEventListener('DOMContentLoaded', () => load().then(run).catch(e => errors.push('test: ' + (e.stack || e.message))).finally(report));
+})();
+</script>
+</head>
+<body></body>
+</html>

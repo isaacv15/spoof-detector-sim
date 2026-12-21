@@ -1,6 +1,6 @@
 # Spoof detection bench
 
-Fly a drone, make its DroneID broadcast lie about its position, and watch seven detectors race to catch it.
+Fly a drone, make its DroneID broadcast lie about its position, and watch seven detectors (D2–D8) race to catch it.
 The detection side only sees what an RF detection platform would: decoded broadcast packets plus the
 bearing of the radio signal at two receivers.
 
@@ -92,8 +92,8 @@ js/
   traj.js        autopilot trajectories and the recorder for your own flying
 
   ── detection side (frames only, never truth) ─────────────────────
-  kalman.js      constant-velocity Kalman filter (AE353 HW5 structure)
-  detectors.js   D1–D7, each turns the frame stream into one test statistic
+  kalman.js      constant-velocity Kalman filters (2-D, 3-D) and the bias EKF used by D8
+  detectors.js   D2–D8, each turns the frame stream into one test statistic
 
   ── evaluation ────────────────────────────────────────────────────
   calibrate.js   sets every threshold to the same false-alarm rate
@@ -121,20 +121,23 @@ A smart attacker also reports `v_true + ḃ` so the packet stays consistent with
 
 | ID | Statistic | Why it works / fails |
 |---|---|---|
-| D1 | `‖Δp‖ / Δt` | Big jumps imply impossible speed. Blind to drift. |
-| D2 | `‖Δp/Δt − v̄_reported‖` | Catches spoofs that forget to fake velocity. |
-| D3 | `ε = νᵀS⁻¹ν` (χ², 2 dof) | Instant, but noisy. |
+| D2 | `Σ_axes ((Δp/Δt − v_reported)/σ)²` (χ², 3 dof) | Catches spoofs that forget to fake velocity. |
+| D3 | `ε = νᵀS⁻¹ν` from a 3-D Kalman filter (χ², 3 dof, σa = 20 m/s²) | Instant, but a big σa lets slow steps pass as manoeuvres. |
 | D4 | `Σ ε` over 5 packets | Steadier, slower. |
-| D5 | CUSUM `g = max(0, g + ε − 2 − k)` | Builds up evidence for small persistent errors. |
-| D6 | CUSUM on bearing residuals | The bearing comes from the real emitter, so it exposes drift. |
-| D7 | `max(D5/h5, D6/h6)` | Fusion, calibrated as one detector. |
+| D5 | CUSUM `g = clip(g + ε − 3 − k, 0, cap·h)`, reset after each alarm | Builds up evidence for small persistent errors. |
+| D6 | Ramp GLR on raw bearing residuals | The bearing comes from the real emitter, so a drift makes the residual grow linearly. |
+| D8 | Bias EKF, state `[p, v, b]`, `T = b̂ᵀ P_bb⁻¹ b̂` | Estimates the broadcast offset directly from position + bearings. |
+| D7 | `max(D3/h3, D8/h8)` | Fusion, calibrated as one detector. |
 
-**Fair comparison**: every threshold is calibrated on honest, aggressive flying so all detectors share one
-false-alarm rate (default 1 per 10 minutes). Only then is detection delay compared.
+(D1, a plain speed limit, was retired: it only caught what D3 already catches.)
+
+**Fair comparison**: every threshold is calibrated on honest, aggressive flying, separately for beginner and FPV
+mode, so all detectors share one false-alarm rate (default 1 alarm episode per 10 minutes, reported with a 95%
+confidence interval). Only then is detection delay compared.
 
 **Observability**: with the broadcast alone, `y = p + b`. Since `p` and `b` only appear as a sum, a smooth
 `b` can't be separated from real motion (rank-deficient observability matrix). The bearing measures `p`
-without `b`, which makes `b` observable. That's why D6 is the only detector that reliably catches drift.
+without `b`, which makes `b` observable. That's why D6 and D8 (which use the bearings) are the only detectors that reliably catch drift.
 
 ## Ideas for v2
 

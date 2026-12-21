@@ -111,3 +111,12 @@ Committed as a checkpoint on request while agents were still working; the unit t
 
 ## 13. Test runner (2026-12-20), v13
 - `npm test` / `sh tests/run.sh` (Node or JavaScriptCore, plus headless Chrome): bench baseline diff, every tests/unit-*.mjs, firewall (recursive imports plus an allow-list), sticks, fpv-e2e, and smoke tests at 1440 and 2560. Flags: --update-baseline, --no-browser. Last full run: 14/14 pass in 132 s.
+
+## 14. Detection redesign, flight fixes, input and layout fixes (2026-12-21), v14
+- Detectors (js/detectors.js, js/config.js): D1 retired; D2 normalised χ²(3); D3–D5 on the 3-D Kalman filter (σa 20); D5 CUSUM capped and reset after each alarm (TF-24); D6 ramp GLR on raw bearing residuals; new D8 bias EKF; D7 = max(D3/h3, D8/h8), computed outside the bank (TF-3, TF-13).
+- Calibration (js/calibrate.js): counted in alarm episodes (TF-27), per flight mode (thresholdsByMode, hFor), exact Poisson 95% CI on false alarms. Benchmark (js/benchmark.js): Wilson 95% CI on detection rate, no credit for alarms already on at onset (TF-26).
+- Bench changed on purpose (baseline regenerated). Drift: D6 11.4 → 7.7–8.8 s, D7 12.5 → 7.8–9.0 s, D8 7.4–8.3 s. Jump B for D3–D5: ~0.4 s → 4–6 s at 90–97%, because σa 20 lets a 12 m/s step look flyable; D7 still catches all Jump B in 1.7–2.5 s. FPV needs higher D3–D5 thresholds than beginner, which is why calibration is per mode.
+- js/main.js: respawn/crash starts a new contact (TF-23/35); "calibrate on my flying" pools recorder segments; the benchmark waits for 61 s of flight; glitch alarms are not counted as false alarms (TF-26/30/31/32). The gamepad mapping select shows the saved mapping.
+- Input (js/sticks.js, js/main.js): Space on a checkbox no longer toggles the spoof (TF-44); sliders keep focus (TF-45); Cmd/Ctrl/Alt shortcuts pass through (TF-46); held Space doesn't scroll (TF-47); the gamepad mapping is saved (TF-53).
+- Layout (css, index.html, js/layout.js): every detector row visible at 1280×720 in Pilot; header fits down to 300 px; slider accessible names, live region, canvas roles; touch scrolling on narrow screens.
+- New tests: unit-detectors (25), unit-calibrate (9), mainflow (23), input-keys (14), ui-layout (93). Full run 19/19 pass. README and CLAUDE.md detector descriptions updated.

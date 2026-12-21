@@ -28,17 +28,20 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--tag);margin:0}
 kbd{font-size:11px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink)}
 
 /* ---------- top bar ---------- */
-.topbar{display:flex;align-items:center;gap:12px;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.topbar{display:flex;align-items:center;gap:12px;padding:5px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
 .brand{font-weight:600;font-size:15px;white-space:nowrap;margin-right:6px}
 .tabs{display:flex;gap:4px}
 .tab{min-height:30px}
 .tab[aria-pressed=true]{background:transparent;color:var(--est);border-color:var(--est)}
 .spacer{flex:1}
-.hint{margin:0;color:var(--mute);font-size:12px;white-space:nowrap}
+.hint{margin:0;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;cursor:help}
+.hint-short{display:none}
 .layout-ctl{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12.5px}
 .layout-ctl select{min-height:30px;min-width:130px}
 #saveLayout{min-height:30px}
-@media (max-width:1280px){.hint{display:none}}
+/* keyboard hint: full list from 1600 px, keys only below that, hidden under 1100 px (the tooltip has the full list) */
+@media (max-width:1599px){.hint-full{display:none}.hint-short{display:inline}}
+@media (max-width:1099px){.hint{display:none}}
 
 /* ---------- app grid ---------- */
 #app{display:grid;grid-template-rows:minmax(0,4fr) minmax(150px,1fr);gap:8px;padding:8px;min-height:0}
@@ -49,16 +52,27 @@ kbd{font-size:11px;background:var(--panel2);border:1px solid var(--line);border-
 .views.stack{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
 .views.solo{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 .view{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-height:0}
-.vh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px}
-.vh b{font-weight:600}
-.seg2{display:inline-flex;gap:2px}
-.seg2 button{min-height:24px;padding:0 8px;font-size:12px}
+.vh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;padding:6px 10px}
+.vh b{font-weight:600;white-space:nowrap}
+.seg2{display:inline-flex;gap:2px;flex:none}
+.seg2 button{min-height:24px;padding:0 8px;font-size:12px;white-space:nowrap}
 .vr{display:flex;align-items:center;gap:12px}
+/* Pilot view header. Below ~560 px the controls tighten, and the whole right-hand group (then the
+   status chip) wraps onto its own row instead of clipping (UI-11). */
+.pview{container:pview/inline-size}
+.vh .vr{flex-wrap:wrap;justify-content:flex-end;row-gap:4px;margin-left:auto}
+@container pview (max-width:560px){
+  .vh{padding:5px 8px}
+  .vh .vr{gap:4px 6px}
+  .seg2 button{padding:0 6px;font-size:11.5px}
+}
 .ck.mini{font-size:12px;color:var(--mute)}
 .cv{position:relative;flex:1;min-height:0}
 .cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .legend{padding:4px 10px 6px;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 5px 0 8px;vertical-align:-1px}
+.legend .sw:first-child{margin-left:0}
+.sw.drone{background:#7c8a92;border-radius:2px;box-shadow:inset 0 -3px 0 var(--warn)}
 .sw.tag{background:var(--tag)}.sw.est{background:var(--est)}.sw.ray{background:var(--est);opacity:.5;height:2px;width:14px;border-radius:0;vertical-align:3px}
 .chip{font:500 12px "IBM Plex Mono",monospace;padding:2px 9px;border-radius:999px;background:var(--panel2);color:var(--mute);border:1px solid var(--line);white-space:nowrap}
 .chip.on{color:var(--tag);border-color:var(--tag)}
@@ -75,28 +89,36 @@ kbd{font-size:11px;background:var(--panel2);border:1px solid var(--line);border-
 .split{flex:none;height:8px;cursor:row-resize;touch-action:none}
 .split:hover,.split.drag{background:linear-gradient(var(--est),var(--est)) center/100% 2px no-repeat}
 .panel{display:flex;flex-direction:column;flex:1 1 0;min-height:110px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.ph{display:flex;align-items:center;gap:4px;padding:5px 6px 5px 12px;border-bottom:1px solid var(--line)}
+.ph{display:flex;align-items:center;gap:4px;padding:3px 6px 3px 12px;min-height:30px;border-bottom:1px solid var(--line)}
 .ph b{flex:1;font-weight:600}
-.ph button{min-height:24px;padding:0 7px;font-size:12px;color:var(--mute)}
+.ph button{min-height:22px;padding:0 7px;font-size:12px;color:var(--mute)}
 .ph button:hover{color:var(--ink)}
-.pb{flex:1;overflow:auto;padding:10px 12px;min-height:0}
-.cpanel{min-height:150px}
-.cpanel .ph{flex-wrap:wrap;row-gap:4px}
+.pb{flex:1;overflow:auto;padding:8px 12px;min-height:0}
+.cpanel{min-height:150px;container:cpanel/inline-size}
+.cpanel .ph{flex-wrap:wrap;row-gap:3px}
+.cpanel .ph b{flex:1 0 auto;min-width:auto}
+@container cpanel (max-width:590px){
+  .cpanel .ph .mv,.cpanel .ph .x{order:1}
+  .cpanel .ph .vr{order:2;flex:1 0 100%;justify-content:space-between}
+}
 
 /* ---------- control strip ---------- */
-.controls{display:grid;grid-template-columns:minmax(230px,1.25fr) minmax(130px,.6fr) minmax(200px,1.1fr) minmax(200px,1.1fr) minmax(210px,1.1fr);background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto;overflow-y:hidden;min-height:0}
-.grp{display:flex;flex-direction:column;gap:5px;padding:8px 12px;border-left:1px solid var(--line);overflow-y:auto;min-height:0}
+.controls{display:grid;grid-template-columns:minmax(230px,1.15fr) minmax(130px,.55fr) minmax(200px,1fr) minmax(200px,1fr) minmax(250px,1.5fr);background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow-x:auto;overflow-y:hidden;min-height:0}
+.grp{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-left:1px solid var(--line);overflow-y:auto;min-height:0}
 .grp:first-child{border-left:0}
 .grp h3{margin:0 0 1px;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
 .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .seg button{padding:0 4px}
 .desc{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* attack description: clamped to two lines, the whole text on hover or keyboard focus (UI-19) */
+#atkdesc{cursor:help;border-radius:4px}
+#atkdesc:hover,#atkdesc:focus{-webkit-line-clamp:unset;overflow:visible}
 .run{justify-content:center;gap:8px}
 .run #spoof{flex:1 1 auto;max-height:70px;font-size:16px}
 .knob{display:flex;flex-direction:column;gap:1px;font-size:12px;color:var(--mute)}
 .knob span{display:flex;justify-content:space-between;gap:8px}
 .knob output{color:var(--ink);font-size:12px}
-.sel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.sel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:8px;font-size:12px;color:var(--mute)}
 .ck{display:flex;align-items:center;gap:8px;font-size:12.5px;min-height:20px}
 #calMine{min-height:28px}
 
@@ -106,7 +128,28 @@ th{text-align:left;font-weight:500;color:var(--mute);padding:4px 6px;border-bott
 td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 td b{font-family:"IBM Plex Mono",monospace;font-weight:500;color:var(--mute);margin-right:6px}
 td.num{white-space:nowrap}
-#board .chip{font-size:11px;padding:1px 7px}
+/* scoreboard rows are compact (~20 px) so 8 detectors fit the Pilot dock at 1280x720 (UI-12) */
+#board{font-size:12px;line-height:15px}
+#board th,#board td{padding:1px 5px}
+#board .chip{font-size:10.5px;line-height:13px;padding:0 7px}
+#board .bar{min-width:40px}
+#boardnote{margin:6px 0 0;font-size:12px;line-height:1.35}
+/* short screens: the note under the table keeps one line (hover shows the rest); at <= 760 px it
+   gives its line to the rows (the alarm-line hint is also the Stat column's tooltip) */
+@media (max-height:760px){#boardnote{display:none}}
+@media (max-height:820px){
+  #boardnote{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  #boardnote:hover{-webkit-line-clamp:unset}
+  #app{padding:6px;gap:6px}
+  #stage,.views{gap:6px}
+}
+/* narrow race panel (e.g. the 28% left dock of Analysis): shorter header, tighter cells (UI-14) */
+[data-panel=race]{container:race/inline-size}
+@container race (max-width:400px){
+  #board th .long{display:none}
+  #board th,#board td{padding-left:4px;padding-right:4px}
+  #board td b{margin-right:4px}
+}
 .bar{position:relative;height:8px;background:var(--panel2);border-radius:4px;min-width:50px}
 .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--est);border-radius:4px}
 .bar i.hot{background:var(--alarm)}
@@ -151,6 +194,7 @@ td.best{color:var(--tag);font-weight:600}
   #stage .panel{order:2;flex:none!important;min-height:260px;max-height:80vh}
   #stage .cpanel{order:1;min-height:0;max-height:none}
   .grip,.split{display:none}
+  .cv canvas{touch-action:pan-y pinch-zoom}
   .controls{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));overflow:visible}
 }
 

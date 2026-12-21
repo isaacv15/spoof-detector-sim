@@ -145,3 +145,4 @@ results page for the LinkedIn post.
 
 ## Finished-task log (one line each)
 - 2026-12-21: workflow refactor: HANDOFF.md (active state) + ARCHIVE_LOG.md (history); agent rules in CLAUDE.md.
+- 2026-12-21: v14 detection redesign (D1 out, D8 in, per-mode calibration + CIs), main.js flight fixes, input TF-44/45/46/47/53, layout UI-5/8/9/11/12; 19/19 tests.

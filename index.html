@@ -22,7 +22,8 @@
     <button class="tab" data-tab="notes">How it works</button>
   </nav>
   <div class="spacer"></div>
-  <p class="hint"><kbd>WASD</kbd> thr/yaw · <kbd>↑↓←→</kbd> pitch/roll · <kbd>M</kbd> mode · <kbd>C</kbd> cam · <kbd>Space</kbd> spoof · <kbd>R</kbd> reset · <kbd>F</kbd> perf</p>
+  <!-- keyboard help: full list on wide screens, a compact one at <= 1599 px (style.css), full list in the tooltip -->
+  <p class="hint" title="WASD throttle/yaw · arrows pitch/roll · Space start/stop spoof · 1–4 spoof model · M flight mode · C camera · Enter respawn · R reset track · F frame-time overlay · Q render quality"><span class="hint-full"><kbd>WASD</kbd> thr/yaw · <kbd>↑↓←→</kbd> pitch/roll · <kbd>Space</kbd> spoof · <kbd>1–4</kbd> model · <kbd>M</kbd> mode · <kbd>C</kbd> cam · <kbd>R</kbd> reset · <kbd>F</kbd> perf · <kbd>Q</kbd> quality</span><span class="hint-short"><kbd>WASD</kbd> <kbd>↑↓←→</kbd> fly · <kbd>Space</kbd> spoof · <kbd>1–4</kbd> model · <kbd>M</kbd> <kbd>C</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>Q</kbd></span></p>
   <label class="layout-ctl">Layout
     <select id="preset"></select>
   </label>
@@ -35,14 +36,14 @@
     <aside class="dock left" id="dockL" aria-label="Left dock"><div class="grip" data-side="left" title="Drag to resize"></div></aside>
 
     <div class="views" id="views">
-      <section class="view">
+      <section class="view pview">
         <div class="vh"><b>Pilot view</b>
           <span class="vr">
             <span class="seg2" role="group" aria-label="Flight mode"><button class="fm" data-m="beginner" title="DJI-style: self-levelling, altitude hold (M)">Beginner</button><button class="fm" data-m="acro" title="FPV rate mode, manual throttle (M)">FPV</button></span>
             <span class="seg2" role="group" aria-label="Camera"><button class="cm" data-c="chase" title="Third-person camera (C)">Chase</button><button class="cm" data-c="fpv" title="On-board FPV camera (C)">FPV cam</button></span>
             <span class="chip" id="pstat">Broadcast honest</span>
           </span></div>
-        <div class="cv fpv"><canvas id="pilot" aria-label="Pilot view: 3D flight with the drone's broadcast tag"></canvas>
+        <div class="cv fpv"><canvas id="pilot" role="img" aria-label="Pilot view: 3D flight with the drone's broadcast tag"></canvas>
           <div class="hud" id="hud">
             <div class="hud-hdg"><span class="k">HDG</span><b id="hudHdg">000</b><span class="u">°</span></div>
             <div class="hud-time"><b id="hudTime">00:00</b></div>
@@ -56,12 +57,12 @@
           <div class="stick l"><div class="pad" id="padL"><i class="dot"></i></div><span class="lbl">THR / YAW</span></div>
           <div class="stick r"><div class="pad" id="padR"><i class="dot"></i></div><span class="lbl">PITCH / ROLL</span></div>
         </div>
-        <div class="legend">The truth, which only the simulator knows · <span class="sw tag"></span>where the drone's own broadcast says it is · <kbd>Enter</kbd> respawn</div>
+        <div class="legend" title="The drone you see is the truth, which only the simulator knows. The red tag is where the drone's own broadcast says it is. Enter respawns."><span class="sw drone"></span>The real drone: truth only the simulator knows <span class="sw tag"></span>where its own broadcast says it is · <kbd>Enter</kbd> respawn</div>
       </section>
       <!-- Detection console: a movable panel. layout.js docks it (Pilot preset) or keeps it here beside the pilot view. -->
       <section class="panel view cpanel" data-panel="console">
-        <header class="ph"><b>Detection console</b><span class="vr"><label class="ck mini"><input type="checkbox" id="reveal"> Reveal truth</label><span class="chip" id="cstat">Waiting for packets</span></span></header>
-        <div class="cv"><canvas id="console" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
+        <header class="ph"><b>Detection console</b><span class="vr"><label class="ck mini"><input type="checkbox" id="reveal"> Reveal truth</label><span class="chip" id="cstat" role="status" aria-live="polite" aria-atomic="true">Waiting for packets</span></span></header>
+        <div class="cv"><canvas id="console" role="img" aria-label="Detection console: received broadcast positions, Kalman estimate and RF bearings"></canvas></div>
         <div class="legend"><span class="sw tag"></span>Received tags <span class="sw est"></span>Kalman estimate, 3σ <span class="sw ray"></span>Signal bearings</div>
       </section>
     </div>
@@ -80,7 +81,7 @@
         <button class="atk" data-a="glitch" id="a-glitch" title="GPS glitch: an honest error, not a spoof">Glitch</button>
       </div>
       <label class="ck"><input type="checkbox" id="smart"> Smart attacker: spoof velocity too</label>
-      <p class="desc" id="atkdesc"></p>
+      <p class="desc" id="atkdesc" tabindex="0"></p>
     </div>
 
     <div class="grp run">
@@ -90,14 +91,14 @@
 
     <div class="grp">
       <h3>Attack</h3>
-      <label class="knob"><span>Drift speed <output id="o-driftSpeed"></output></span><input type="range" id="driftSpeed" min="0.3" max="5" step="0.1"></label>
-      <label class="knob"><span>Jump A radius <output id="o-jumpR"></output></span><input type="range" id="jumpR" min="20" max="200" step="5"></label>
-      <label class="knob"><span>Jump B step <output id="o-jumpStep"></output></span><input type="range" id="jumpStep" min="3" max="30" step="1"></label>
+      <label class="knob" for="driftSpeed"><span>Drift speed <output id="o-driftSpeed"></output></span><input type="range" id="driftSpeed" min="0.3" max="5" step="0.1"></label>
+      <label class="knob" for="jumpR"><span>Jump A radius <output id="o-jumpR"></output></span><input type="range" id="jumpR" min="20" max="200" step="5"></label>
+      <label class="knob" for="jumpStep"><span>Jump B step <output id="o-jumpStep"></output></span><input type="range" id="jumpStep" min="3" max="30" step="1"></label>
     </div>
 
     <div class="grp">
       <h3>Sensor</h3>
-      <label class="knob"><span>RF bearing noise <output id="o-bearingSigDeg"></output></span><input type="range" id="bearingSigDeg" min="0.5" max="5" step="0.5"></label>
+      <label class="knob" for="bearingSigDeg"><span>RF bearing noise <output id="o-bearingSigDeg"></output></span><input type="range" id="bearingSigDeg" min="0.5" max="5" step="0.5"></label>
       <label class="sel"><span>Packet rate</span>
         <select id="rate"><option value="1">1 Hz</option><option value="2">2 Hz</option><option value="5">5 Hz</option></select></label>
       <label class="sel"><span>False-alarm target</span>
@@ -110,7 +111,7 @@
       <button id="calMine">Recalibrate on my flying</button>
       <div class="pair">
         <label class="sel" title="Gamepad stick axis mapping"><span>Gamepad</span>
-          <select id="axes"><option value="0,1,2,3">Standard</option><option value="0,1,3,4">Axes 0,1 / 3,4</option><option value="2,3,0,1">Swapped</option></select></label>
+          <select id="axes"><option value="0,1,2,3">Standard</option><option value="0,1,3,4">Axes 0,1/3,4</option><option value="2,3,0,1">Swapped</option></select></label>
         <label class="sel" title="3-D render quality: pixel density, antialiasing, trees (Q cycles)"><span>Quality</span>
           <select id="quality"><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></label>
       </div>
@@ -123,11 +124,11 @@
   <section class="panel" data-panel="race">
     <header class="ph"><b>Detector race</b></header>
     <div class="pb">
-      <p class="sub" id="boardnote"></p>
       <table id="board">
-        <thead><tr><th>Detector</th><th>Status</th><th>Stat ÷ threshold</th><th>Delay</th><th title="False alarms">FA</th></tr></thead>
+        <thead><tr><th>Detector</th><th>Status</th><th title="Test statistic ÷ alarm threshold. The white tick on each bar is the alarm line.">Stat<span class="long"> ÷ threshold</span></th><th>Delay</th><th title="False alarms">FA</th></tr></thead>
         <tbody></tbody>
       </table>
+      <p class="sub" id="boardnote"></p>
     </div>
   </section>
 
@@ -138,7 +139,7 @@
       <div class="brow">
         <label class="sel"><span>Flight</span>
           <select id="bsrc"><option value="auto">Autopilot (20 min)</option><option value="mine">My recorded flying</option></select></label>
-        <label class="knob"><span>Trials per attack <output id="o-trials">60</output></span><input type="range" id="trials" min="20" max="300" step="10" value="60"></label>
+        <label class="knob" for="trials"><span>Trials per attack <output id="o-trials">60</output></span><input type="range" id="trials" min="20" max="300" step="10" value="60"></label>
         <button id="runBench" class="go">Run benchmark</button>
       </div>
       <div class="prog" aria-hidden="true"><i id="prog"></i></div>

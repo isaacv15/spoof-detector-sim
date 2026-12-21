@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NOT RUN</title>
+<!-- main.js flow test: respawn/crash track resets, recorder segments, calibration pooling, benchmark gate,
+     detector options, race credit and live false-alarm bookkeeping (TF-23, TF-35, TF-32, TF-26, TF-30, TF-31).
+     Loads the CURRENT ../index.html (same loader as smoke.html), but requestAnimationFrame never fires, so the
+     app never draws: the test drives the simulation through window.__sdb (see the end of js/main.js),
+     advancing it in fixed 1/60 s frames with a fixed seed, so every run is identical.
+     Truth-side shortcuts used here only: S.drone.reset (teleport without respawn) and setting S.drone.v.
+     Result: document.title = "ALL PASS mainflow: N checks" or "FAIL: names"; details in the pre#self element.
+     Run by tests/run.sh (headless Chrome --dump-dom). -->
+<style>#self{font:12px/1.5 monospace;white-space:pre-wrap;margin:0}</style>
+<script>
+window.requestAnimationFrame = () => 0;           // no drawing: the test advances the sim itself
+window.cancelAnimationFrame = () => {};
+(() => {
+  const lines = [], fails = [];
+  let pass = 0;
+  const check = (name, ok, detail = '') => {
+    if (ok) pass++; else fails.push(name);
+    lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  (' + detail + ')' : ''}`);
+  };
+  const info = t => lines.push('     ' + t);
+  const errors = [];
+  addEventListener('error', e => errors.push('error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno));
+  addEventListener('unhandledrejection', e => errors.push('unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
+  const report = () => {
+    if (errors.length) fails.push(...errors);
+    const pre = document.getElementById('self') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'self' }));
+    pre.textContent = lines.join('\n') + (errors.length ? '\n' + errors.join('\n') : '');
+    document.title = fails.length ? `FAIL (${fails.length}): ${fails.join('; ')}` : `ALL PASS mainflow: ${pass} checks`;
+  };
+
+  async function load() {
+    const base = new URL('../index.html', location.href);
+    const res = await fetch(base, { cache: 'no-store' });
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const abs = (el, attr) => { if (el.hasAttribute(attr)) el.setAttribute(attr, new URL(el.getAttribute(attr), base).href); };
+    doc.querySelectorAll('[href]').forEach(el => abs(el, 'href'));
+    doc.querySelectorAll('[src]').forEach(el => abs(el, 'src'));
+    const scripts = [...doc.querySelectorAll('script')];
+    scripts.forEach(s => s.remove());
+    document.body.innerHTML = doc.body.innerHTML + '<pre id="self"></pre>';
+    for (const s of scripts) {
+      const n = document.createElement('script');
+      for (const a of s.attributes) n.setAttribute(a.name, a.value);
+      n.textContent = s.textContent;
+      document.body.appendChild(n);
+    }
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const NEUTRAL = { lx: 0, ly: 0, rx: 0, ry: 0, src: 'test' };
+  const DT = 1 / 60;
+
+  async function run() {
+    for (let i = 0; i < 600 && !(window.__sdb && window.__sdb.h); i++) await sleep(50);
+    const A = window.__sdb;
+    if (!A || !A.h) { fails.push('app did not start (no window.__sdb with thresholds)'); return; }
+    const { S, rec, opts } = A;
+    // detector ids from the scoreboard, so the test follows whatever config.js DETECTORS lists
+    const DET = [...document.querySelectorAll('#board tbody td:first-child b')].map(b => b.textContent);
+    const faSum = () => DET.reduce((a, k) => a + (S.fa[k] || 0), 0);
+    const alarming = () => S.stats ? DET.filter(k => S.stats[k] > A.h[k]) : [];
+    const logText = () => document.getElementById('log').textContent;
+    // fly(sec, cmd, each): advance the sim; each(t) runs after every frame
+    const fly = (sec, cmd = NEUTRAL, each) => { for (let k = 0, n = Math.round(sec / DT); k < n; k++) { A.advance(DT, cmd); if (each) each(); } };
+    const place = (x, y, z) => S.drone.reset(x, y, z);       // truth-side teleport, no respawn
+    const section = async (name, fn) => {
+      try { fn(); } catch (e) { check(name + ' threw', false, (e && e.message) || String(e)); }
+      await sleep(0);
+    };
+    const fresh = (seed, x, y, z) => { A.seed(seed); place(x, y, z); fly(0.5); A.resetTrack(true); };
+
+    // ---------- TF-32: the detector bank gets only the options it reads ----------
+    await section('TF-32', () => {
+      // no attacker setting may reach the detection side, whatever the bank keeps of its options
+      const ATK = ['attack', 'driftSpeed', 'jumpR', 'jumpStep', 'smart'];
+      const leak = Object.entries(S.bank).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && ATK.some(k => k in v)).map(([k]) => k);
+      check('TF-32 DetectorBank holds no attacker settings', leak.length === 0, leak.length ? 'leaked via bank.' + leak.join(', bank.') : '');
+      const keys = Object.keys(A.detOpts()).sort().join(',');
+      check('TF-32 main.js passes the bank receiver-side settings only', keys === 'bearingSigDeg,rate', 'keys: ' + keys);
+    });
+    // ---------- TF-23: respawn starts a fresh track ----------
+    await section('TF-23', () => {
+      fresh(101, 650, 250, 30);
+      fly(20);
+      const fa1 = faSum();
+      A.respawn();
+      check('TF-23 respawn: fresh detector track', S.bank.n === 0 && S.lastFrame === null, `bank.n=${S.bank.n}`);
+      fly(5);
+      check('TF-23 respawn: 250 m teleport gives no false alarms', faSum() - fa1 === 0, `new false alarms ${faSum() - fa1}`);
+      fly(10);
+      check('TF-23 respawn: no detector latched 15 s later', alarming().length === 0, 'alarming: ' + (alarming().join(',') || 'none'));
+    });
+    // ---------- TF-23: a crash ends the spoof, resets the track, and the frozen drone feeds nothing ----------
+    await section('TF-23', () => {
+      fresh(102, 300, 250, 2);
+      fly(10);
+      A.pickAttack('drift'); A.toggleSpoof();
+      fly(3);
+      S.drone.v[2] = -15;                                       // slam into the ground
+      let tCrash = null;
+      fly(1, NEUTRAL, () => { if (tCrash === null && S.drone.crashed) tCrash = S.t; });
+      check('TF-23 crash: precondition, the drone crashed', tCrash !== null);
+      fly(0.8);                                                 // still inside the 2 s freeze
+      check('TF-23 crash: spoof ended with a race result', S.atk === null && /Race result/.test(logText()));
+      check('TF-23 crash: frozen drone not fed to the detectors', S.drone.crashed && S.bank.n === 0 && S.lastFrame === null, `crashed=${S.drone.crashed} bank.n=${S.bank.n}`);
+      fly(2);
+      check('TF-23 crash: auto respawn after 2 s', !S.drone.crashed);
+      // second crash, no spoof running: the time spent down is not honest flight
+      fresh(108, 300, 250, 2);
+      fly(10);
+      S.drone.v[2] = -15;
+      fly(0.3);
+      const h0 = S.honestT;
+      fly(1.5);
+      check('TF-23 crash: no honest time while down', S.drone.crashed && S.honestT === h0, `+${(S.honestT - h0).toFixed(2)} s`);
+      fly(1);
+    });
+    // ---------- TF-35: record whenever airborne (a hover too) ----------
+    await section('TF-35', () => {
+      fresh(103, 400, 250, 20);
+      fly(2);
+      const s0 = rec.seconds;
+      fly(10);
+      check('TF-35 hover is recorded', rec.seconds - s0 > 9, `recorded ${(rec.seconds - s0).toFixed(1)} s of 10 s hover`);
+    });
+    // ---------- TF-35: respawn cuts the recording even when the jump is small ----------
+    await section('TF-35', () => {
+      place(401, 250, 3); fly(0.5);
+      fly(10);
+      const seg0 = rec.segments;
+      A.respawn();
+      fly(3, { ...NEUTRAL, ly: 0.7 });                          // take off again from the spawn point
+      fly(3);
+      check('TF-35 respawn cuts a new recorder segment', rec.segments === seg0 + 1, `segments ${seg0} -> ${rec.segments}`);
+    });
+    // ---------- TF-35: "Calibrate on my flying" pools every segment of 30 s or more ----------
+    await section('TF-35', () => {
+      fresh(104, 300, 250, 20); fly(40);
+      A.respawn(); fly(3, { ...NEUTRAL, ly: 0.7 }); fly(37);
+      const segs = rec.trajs(30), segT = segs.reduce((a, tr) => a + tr.T, 0), longest = Math.max(...segs.map(tr => tr.T));
+      info(`recorder: ${rec.segments} segments, ${rec.seconds.toFixed(0)} s total, ${segs.length} of >= 30 s (${segT.toFixed(0)} s), longest ${longest.toFixed(0)} s`);
+      try { A.calibrate('mine'); } finally { var colMine = A.honestCol, hMine = { ...A.h }; A.calibrate('auto'); }
+      const col = colMine;
+      check('TF-35 calibration covers every segment >= 30 s', segs.length >= 2 && col.segments === segs.length && Math.abs(col.seconds - segT) < 1e-6,
+        `segments ${col.segments} of ${segs.length}, ${(+col.seconds || 0).toFixed(0)} of ${segT.toFixed(0)} s`);
+      check('TF-35 thresholds not inflated by splices', hMine.D3 > 0.5 && hMine.D3 < 100 && hMine.D4 < 200, `D3 ${hMine.D3}, D4 ${hMine.D4}`);
+    });
+    // ---------- TF-35: benchmark on my flying is gated on the longest continuous segment ----------
+    await section('TF-35', () => {
+      check('TF-35 bench precondition: >= 70 s recorded, longest segment < 61 s', rec.seconds >= 70 && rec.longestSeconds < 61, `total ${rec.seconds.toFixed(0)} s, longest ${rec.longestSeconds.toFixed(0)} s`);
+      document.getElementById('bsrc').value = 'mine';
+      document.getElementById('runBench').click();
+      const bnote = document.getElementById('bnote').textContent;
+      check('TF-35 bench refuses with the longest-segment reason', /continuous/.test(bnote) && bnote.includes(rec.longestSeconds.toFixed(0) + ' s'), bnote);
+      document.getElementById('bsrc').value = 'auto';
+    });
+    // ---------- TF-26: a detector already alarming at spoof start is not credited ----------
+    // A 150 m truth teleport (no respawn) makes the innovation detectors alarm; the spoof starts on the
+    // next scored packet while they are still alarming. Whatever they do afterwards, a detector that was
+    // alarming at onset may only be credited after it has cleared at least once.
+    await section('TF-26', () => {
+      fresh(105, 400, 250, 30);
+      fly(15);
+      place(550, 250, 30);
+      let pre = [];
+      for (let k = 0; k < 240 && !pre.includes('D4'); k++) { A.advance(DT, NEUTRAL); pre = DET.filter(d => S.prevAl[d]); }
+      check('TF-26 precondition: D4 alarming when the spoof starts', pre.includes('D4'), 'alarming: ' + pre.join(','));
+      A.pickAttack('drift'); A.toggleSpoof();
+      const tOn = S.t, cleared = {};
+      fly(1, NEUTRAL, () => { for (const d of pre) if (!S.prevAl[d] && cleared[d] === undefined) cleared[d] = S.t - tOn; });
+      const bad = pre.filter(d => S.first[d] !== undefined && !(cleared[d] !== undefined && cleared[d] <= S.first[d] + 1e-9));
+      check('TF-26 no catch credited to a detector alarming since onset', bad.length === 0,
+        bad.map(d => `${d} credited at ${S.first[d].toFixed(2)} s, cleared ${cleared[d] === undefined ? 'never' : cleared[d].toFixed(2) + ' s'}`).join('; ') || 'onset: ' + pre.join(','));
+      const held = pre.filter(d => cleared[d] === undefined);
+      A.toggleSpoof();
+      check('TF-26 race result marks them "already alarming"', held.length > 0 && S.lastRace && held.every(d => S.lastRace[d] === 'already alarming'),
+        S.lastRace ? held.map(d => `${d} '${S.lastRace[d]}'`).join(', ') : 'no race result');
+    });
+    // ---------- TF-30: live honest time counts transmitted packets, as benchmark.js does ----------
+    await section('TF-30', () => {
+      fresh(106, 400, 250, 30);
+      const t0 = S.t;
+      fly(120);
+      const expect = (S.t - t0) - 5 / opts.rate;               // minus the 4-packet warm-up and the track-start packet
+      check('TF-30 honest time = transmitted time after warm-up', Math.abs(S.honestT - expect) <= 1.5, `honest ${S.honestT.toFixed(1)} s vs ${expect.toFixed(1)} s`);
+    });
+    // ---------- TF-31: alarms during an honest GPS glitch are not false alarms; glitch time is not honest ----------
+    await section('TF-31', () => {
+      fresh(107, 400, 250, 30);
+      fly(15);
+      A.pickAttack('glitch');
+      let alarmsInGlitch = 0, faInGlitch = 0, honestInGlitch = 0;
+      for (let k = 0; k < 6 && alarmsInGlitch === 0; k++) {
+        const f0 = faSum(), hh = S.honestT;
+        let prev = new Set(alarming());
+        A.toggleSpoof();
+        fly(5.2, NEUTRAL, () => { const now = alarming(); for (const d of now) if (!prev.has(d)) alarmsInGlitch++; prev = new Set(now); });
+        faInGlitch += faSum() - f0; honestInGlitch += S.honestT - hh;
+        fly(20);
+      }
+      check('TF-31 precondition: some detector alarmed during a glitch', alarmsInGlitch > 0, `${alarmsInGlitch} alarm onsets`);
+      check('TF-31 glitch alarms are not false alarms', faInGlitch === 0, `${faInGlitch} counted`);
+      check('TF-31 glitch time is not honest time', honestInGlitch <= 1 / opts.rate + 1e-9, `+${honestInGlitch.toFixed(2)} s`);
+    });
+  }
+
+  addEventListener('DOMContentLoaded', () => load().then(run).catch(e => errors.push('test: ' + (e.stack || e.message))).finally(report));
+})();
+</script>
+</head>
+<body></body>
+</html>

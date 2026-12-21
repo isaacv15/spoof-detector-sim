@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOT RUN</title>
+<!-- UI layout test. Loads the CURRENT ../index.html into iframes of fixed sizes (an iframe's size is its
+     viewport, so media queries, dvh units and the layout presets behave as in a window of that size), lets
+     the app run a few frames, freezes it, puts the longest realistic text into the status chips, scoreboard
+     and HUD, then checks the layout:
+       race-fit    every detector row (and a cloned 8th row) visible in the race panel without scrolling,
+                   no horizontal clipping, console canvas not squeezed past 3:1
+       header      pilot view header: nothing clipped, wrapped mid-word or outside the header (forced widths 560..300)
+       console-hd  docked console header on one row, title not ellipsised
+       hud         HUD readouts, message and stick pads don't overlap each other
+       hint        keyboard hint visible and inside the top bar (compact form at <= 1280 px)
+       legend      every pilot legend item has a swatch
+       selects     selected option text of each control-strip select fits its box
+       a11y        every range slider has a label (input.labels), spoof status is a live region,
+                   panel close buttons have distinct names, canvases are role=img
+       touch       narrow layout: canvases allow vertical panning, stick pads keep touch-action:none
+       contrast    HUD labels >= 4.5:1, pad border >= 3:1 against the ground colour
+     WebGL is refused inside the iframes (the app falls back to its 2-D pilot view, same DOM and CSS):
+     software 3-D in several iframes would take minutes. Web fonts are skipped (no network), so widths use
+     the fallback font; checks keep a few px of margin for that.
+     Result: document.title = "ALL PASS ..." or "FAIL (n): ...", details in <pre id="self">.
+     Run: python3 -m http.server 8180, then headless Chrome with a window >= 2560x1400 and
+     --virtual-time-budget=60000 --dump-dom http://127.0.0.1:8180/tests/ui-layout.html
+     ?only=<case> runs one case. -->
+<script>
+(() => {
+const q = new URLSearchParams(location.search);
+const CHILD = q.has('child');
+
+// ======================= child: the app at one size =======================
+if (CHILD) {
+  const frameMs = 50, runFrames = 6;
+  let frames = 0, frozen = false;
+  window.__ui = { done: false, errors: [] };
+  addEventListener('error', e => window.__ui.errors.push(String(e.message || (e.target && (e.target.src || e.target.href)))), true);
+  // refuse WebGL so the 2-D fallback is used (fast in software)
+  const gc = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (t, o) { return /webgl/.test(t) ? null : gc.call(this, t, o); };
+  const nativeRAF = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = cb => setTimeout(() => {
+    if (frozen) return;
+    if (++frames >= runFrames) { frozen = true; setTimeout(run, 50); }
+    cb(performance.now());
+  }, frameMs);
+  window.cancelAnimationFrame = id => clearTimeout(id);
+  addEventListener('DOMContentLoaded', async () => {
+    try {
+      const base = new URL('../index.html', location.href);
+      const doc = new DOMParser().parseFromString(await (await fetch(base, { cache: 'no-store' })).text(), 'text/html');
+      const abs = (el, a) => { if (el.hasAttribute(a)) el.setAttribute(a, new URL(el.getAttribute(a), base).href); };
+      doc.querySelectorAll('[href]').forEach(el => abs(el, 'href'));
+      doc.querySelectorAll('[src]').forEach(el => abs(el, 'src'));
+      const sheets = [...doc.head.querySelectorAll('link[rel="stylesheet"], style')].filter(el => !/^https?:\/\/(?!127\.0\.0\.1|localhost)/.test(el.href || ''));
+      await Promise.all(sheets.map(el => new Promise(ok => { const n = el.cloneNode(true); if (n.tagName === 'LINK') n.onload = n.onerror = ok; else ok(); document.head.appendChild(n); })));
+      for (const a of doc.documentElement.attributes) document.documentElement.setAttribute(a.name, a.value);
+      const scripts = [...doc.querySelectorAll('script')]; scripts.forEach(s => s.remove());
+      document.body.innerHTML = doc.body.innerHTML;
+      for (const s of scripts) { const n = document.createElement('script'); for (const a of s.attributes) n.setAttribute(a.name, a.value); n.textContent = s.textContent; document.body.appendChild(n); }
+      setTimeout(() => { if (!frozen) { frozen = true; window.__ui.errors.push('app never animated'); run(); } }, 20000);
+    } catch (e) { window.__ui.errors.push('loader: ' + e.message); window.__ui.done = true; }
+  });
+
+  const $ = id => document.getElementById(id);
+  const R = el => el.getBoundingClientRect();
+  const res = [];
+  const check = (name, ok, detail) => res.push({ name, ok: !!ok, detail: detail || '' });
+  const set = (id, t, cls) => { const el = $(id); if (el) { el.textContent = t; if (cls !== undefined) el.className = cls; } };
+  const lines = el => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter(x => x.width > 0).map(x => Math.round(x.top))).size; };
+  const inside = (a, b, m = 1) => a.left >= b.left - m && a.right <= b.right + m && a.top >= b.top - m && a.bottom <= b.bottom + m;
+  const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  const tick = ms => new Promise(ok => setTimeout(ok, ms));
+  // wait for two real rendering frames (ResizeObservers are delivered there; the app refits a task later)
+  // Headless virtual time renders rarely (and may stop rendering the iframe altogether), so the app's
+  // ResizeObservers may never hear about a content change. settle() waits up to 2 s for the race panel
+  // to stop overflowing; if it still does, picking the same preset again runs the same fit synchronously.
+  const settle = async () => {
+    await Promise.race([new Promise(ok => nativeRAF(() => nativeRAF(ok))), tick(500)]);
+    const pb = document.querySelector('.dock [data-panel=race] .pb');
+    for (let i = 0; i < 20 && pb && pb.scrollHeight > pb.clientHeight + 1; i++) await tick(100);
+    if (pb && pb.scrollHeight > pb.clientHeight + 1) { $('preset').dispatchEvent(new Event('change')); await tick(50); }
+    await tick(50);
+  };
+  const vis = el => el && el.offsetParent !== null && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+
+  function worst() {   // longest realistic text everywhere
+    set('pstat', 'Honest glitch: GPS glitch · 888.8 s', 'chip on');
+    set('cstat', 'Spoof suspected · 7 of 7 alarming', 'chip alarm');
+    for (const tr of document.querySelectorAll('#board tbody tr')) {
+      const id = tr.querySelector('td b').textContent;
+      set('s-' + id, 'Rising', 'chip warn'); set('d-' + id, '188.8 s'); set('f-' + id, '88');
+    }
+    set('boardnote', 'Honest flight this track: 88.8 min. Every threshold targets 1 false alarm per 10 min. The white tick on each bar is the alarm line.');
+    set('hudMsg', 'CRASHED · respawning (Enter)', 'hud-msg alarm');
+    set('hudState', 'CRASHED', 'hud-state crashed');
+    set('hudAlt', '188.8'); set('hudSpd', '188'); set('hudThr', '100'); set('hudTime', '88:88'); set('hudHdg', '359');
+  }
+
+  function raceFit(tag) {
+    const p = document.querySelector('[data-panel=race]');
+    if (!p || !p.closest('.dock')) return check(`race-fit ${tag}`, false, 'race panel not docked');
+    const pb = p.querySelector('.pb'), t = $('board'), rows = [...t.tBodies[0].rows];
+    const pr = R(pb), cut = rows.filter(r => R(r).bottom > pr.bottom - parseFloat(getComputedStyle(pb).paddingBottom) + 1);
+    const yOver = pb.scrollHeight - pb.clientHeight, xOver = t.offsetWidth - (pb.clientWidth - 24);
+    check(`race-fit ${tag}: ${rows.length} rows visible without scrolling`, yOver <= 1 && !cut.length,
+      `pb ${pb.clientWidth}x${pb.clientHeight}, scroll ${pb.scrollHeight} (+${yOver}px), rows cut: ${cut.map(r => r.cells[0].textContent).join(',') || 'none'}; dock ${p.parentElement.clientHeight}, flex ${[...p.parentElement.querySelectorAll('.panel')].map(x => x.dataset.panel + ':' + x.offsetHeight + '/' + x.style.flexGrow).join(' ')}`);
+    check(`race-fit ${tag}: table not clipped horizontally`, xOver <= 1, `table ${t.offsetWidth} in ${pb.clientWidth - 24}`);
+    const c = document.querySelector('[data-panel=console] canvas');
+    if (c && p.parentElement === c.closest('.dock')) {
+      const ar = c.clientWidth / Math.max(1, c.clientHeight);
+      check(`race-fit ${tag}: console canvas not squeezed (w:h <= 3)`, ar <= 3.001 && c.clientHeight >= 100, `${c.clientWidth}x${c.clientHeight} = ${ar.toFixed(2)}:1`);
+    }
+  }
+
+  function header(tag) {
+    const vh = document.querySelector('section.view .vh'), vr = R(vh), bad = [];
+    for (const el of vh.querySelectorAll('b, button, .chip')) {
+      const r = R(el), nm = el.textContent.trim().slice(0, 18);
+      if (!inside(r, vr)) bad.push(`${nm} outside`);
+      if (el.scrollWidth > el.clientWidth + 1) bad.push(`${nm} clipped ${el.scrollWidth}>${el.clientWidth}`);
+      if (lines(el) > 1) bad.push(`${nm} wraps`);
+    }
+    if (vh.scrollWidth > vh.clientWidth + 1) bad.push(`header scrolls ${vh.scrollWidth}>${vh.clientWidth}`);
+    check(`header ${tag}`, !bad.length, `w=${Math.round(vr.width)} h=${Math.round(vr.height)} ${bad.join('; ')}`);
+  }
+
+  function consoleHead(tag) {
+    const p = document.querySelector('[data-panel=console]'), ph = p.querySelector('.ph'), b = ph.querySelector('b');
+    const tops = new Set([...ph.children].filter(vis).map(el => Math.round(R(el).top + R(el).height / 2)));
+    const kids = [...ph.querySelectorAll('b, .chip, button, label')].filter(vis);
+    const bad = kids.filter(el => !inside(R(el), R(ph), 1)).map(el => el.textContent.trim().slice(0, 12));
+    check(`console-hd ${tag}: title not cut`, b.scrollWidth <= b.clientWidth + 1, `"${b.textContent}" ${b.scrollWidth}>${b.clientWidth}`);
+    // one row when the panel is wide; a narrow dock may put the reveal toggle + chip on a second row
+    const wide = p.clientWidth > 600, maxH = wide ? 40 : 62;
+    check(`console-hd ${tag}: ${wide ? 'one row' : '<= 2 rows'}, all inside`, R(ph).height <= maxH && !bad.length, `w=${p.clientWidth} h=${Math.round(R(ph).height)} outside=${bad.join(',') || 'none'}`);
+  }
+
+  function hud(tag) {
+    const cv = document.querySelector('.cv.fpv'), cr = R(cv);
+    const els = ['.hud-hdg', '.hud-time', '.hud-alt', '.hud-thr', '.hud-spd', '.hud-bc', '.hud-msg', '.stick.l', '.stick.r'].map(s => [s, cv.querySelector(s)]).filter(([, e]) => vis(e));
+    const bad = [];
+    for (let i = 0; i < els.length; i++) {
+      if (!inside(R(els[i][1]), cr, 1)) bad.push(`${els[i][0]} outside view`);
+      for (let j = i + 1; j < els.length; j++) if (overlap(R(els[i][1]), R(els[j][1]))) bad.push(`${els[i][0]}×${els[j][0]}`);
+    }
+    check(`hud ${tag}: no overlaps`, !bad.length, `view ${Math.round(cr.width)}x${Math.round(cr.height)} ${bad.join(', ')}`);
+  }
+
+  function hint(tag) {
+    const h = document.querySelector('.topbar .hint'), tb = document.querySelector('.topbar');
+    const kids = [...tb.children].filter(vis), bad = kids.filter(el => !inside(R(el), R(tb), 1));
+    check(`hint ${tag}: visible`, vis(h) && R(h).width > 40, vis(h) ? `${Math.round(R(h).width)}px "${h.innerText.replace(/\s+/g, ' ').slice(0, 60)}"` : 'hidden');
+    check(`hint ${tag}: top bar one row, nothing clipped`, !bad.length && tb.scrollWidth <= tb.clientWidth + 1 && (!vis(h) || h.scrollWidth <= h.clientWidth + 1), `topbar h=${Math.round(R(tb).height)} outside: ${bad.map(e => e.className || e.tagName).join(',')}`);
+  }
+
+  function legend() {
+    const lg = document.querySelector('section.view .legend');
+    // every text run must follow a swatch (or be a key hint)
+    const runs = []; let sw = false;
+    for (const n of lg.childNodes) {
+      if (n.nodeType === 1 && n.classList.contains('sw')) { sw = true; continue; }
+      if (n.nodeType === 1 && n.tagName === 'KBD') { sw = true; continue; }
+      const t = n.textContent.replace(/[·\s]+/g, ' ').trim();
+      if (t) { runs.push([t.slice(0, 20), sw]); sw = false; }
+    }
+    const bad = runs.filter(r => !r[1]).map(r => r[0]);
+    check('legend: each item has a swatch', !bad.length, bad.length ? `no swatch: ${bad.join(' | ')}` : `${runs.length} items`);
+    check('legend: full text in title', (lg.title || '').length > 20, lg.title ? 'ok' : 'no title');
+  }
+
+  function selects(tag) {
+    const g = document.createElement('canvas').getContext('2d'), bad = [];
+    for (const s of document.querySelectorAll('.controls select')) {
+      if (!vis(s)) continue;
+      const cs = getComputedStyle(s);
+      g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const txt = s.options[s.selectedIndex] ? s.options[s.selectedIndex].text : '';
+      const need = Math.ceil(Math.max(0, ...[...s.options].map(o => g.measureText(o.text).width)) * 1.06) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 20;  // + native arrow; x1.06: IBM Plex Sans 500 is up to 5.3% wider than the fallback font (measured)
+      if (need > s.clientWidth + 1) bad.push(`#${s.id} "${txt}" needs ${need} has ${s.clientWidth}`);
+    }
+    check(`selects ${tag}: option text fits`, !bad.length, bad.join('; ') || [...document.querySelectorAll('.controls select')].map(s => `#${s.id} ${s.clientWidth}px`).join(' '));
+  }
+
+  function a11y() {
+    const unnamed = [...document.querySelectorAll('input[type=range]')].filter(i => !(i.labels && i.labels.length) && !i.getAttribute('aria-label') && !i.getAttribute('aria-labelledby'));
+    check('a11y: every range slider has a label', !unnamed.length, unnamed.map(i => '#' + i.id).join(',') || `${document.querySelectorAll('input[type=range]').length} sliders labelled`);
+    const nameOf = i => i.labels && i.labels.length ? i.labels[0].textContent.replace(/\s+/g, ' ').trim() : '';
+    const sl = [...document.querySelectorAll('input[type=range]')];
+    check('a11y: slider names are distinct', new Set(sl.map(nameOf)).size === sl.length, sl.map(nameOf).join(' | '));
+    const live = ['cstat'].map($).filter(el => el && (el.getAttribute('role') === 'status' || el.getAttribute('aria-live')));
+    check('a11y: spoof status (#cstat) is a live region', live.length === 1, live.length ? 'role=' + live[0].getAttribute('role') : 'missing');
+    const x = [...document.querySelectorAll('.panel .ph .x')].map(b => b.getAttribute('aria-label'));
+    check('a11y: panel close buttons have distinct names', new Set(x).size === x.length, x.join(' | '));
+    const cvs = [...document.querySelectorAll('canvas[aria-label]')].filter(c => c.getAttribute('role') !== 'img');
+    check('a11y: labelled canvases are role=img', !cvs.length, cvs.map(c => '#' + c.id).join(',') || 'ok');
+  }
+
+  function touch() {
+    const bad = [];
+    for (const c of document.querySelectorAll('.cv canvas')) { const t = getComputedStyle(c).touchAction; if (!/pan-y|auto|manipulation/.test(t)) bad.push(`#${c.id} ${t}`); }
+    for (const p of document.querySelectorAll('.pad')) { const t = getComputedStyle(p).touchAction; if (t !== 'none') bad.push(`#${p.id} ${t}`); }
+    check('touch: canvases pan-y, pads none (narrow layout)', !bad.length, bad.join(', ') || 'ok');
+  }
+
+  function contrast() {
+    const lum = ([r, g, b]) => { const f = c => (c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const rgba = s => s.match(/[\d.]+/g).map(Number);
+    const over = (fg, bg) => { const a = fg[3] === undefined ? 1 : fg[3]; return [0, 1, 2].map(i => fg[i] * a + bg[i] * (1 - a)); };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const ground = [0x4a, 0x5a, 0x63], horizon = [0x3e, 0x52, 0x5c];   // view3d.js palette
+    const k = document.querySelector('.hud .k'), pad = $('padL');
+    const ck = rgba(getComputedStyle(k).color), cp = rgba(getComputedStyle(pad).borderTopColor);
+    const rk = Math.min(ratio(over(ck, ground), ground), ratio(over(ck, horizon), horizon));
+    const rp = ratio(over(cp, ground), ground);
+    check('contrast: HUD labels >= 4.5:1 on ground/horizon', rk >= 4.5, rk.toFixed(2) + ':1');
+    check('contrast: stick pad border >= 3:1 on ground', rp >= 3, rp.toFixed(2) + ':1');
+  }
+
+  async function run() {
+    await tick(100);
+    const c = q.get('case') || '';
+    try {
+      worst();
+      await settle();           // let ResizeObservers refit after the content change
+      if (c.startsWith('pilot-')) {
+        raceFit('worst');
+        // pad the board to 8 detectors (room for one more than the original 7)
+        const tb = $('board').tBodies[0], extra = [];
+        while (tb.rows.length < 8) {
+          const r = tb.rows[tb.rows.length - 1].cloneNode(true);
+          r.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+          r.cells[0].innerHTML = `<b>D${tb.rows.length + 1}</b>Packet consistency`;
+          tb.appendChild(r); extra.push(r);
+        }
+        if (extra.length) {
+          await settle();
+          raceFit('worst, padded to 8 rows'); extra.forEach(r => r.remove()); await settle(); }
+        consoleHead(c);
+        selects(c);
+        hint(c);
+        hud(c);
+        header(c);
+      }
+      if (c === 'pilot-1280') { legend(); a11y(); contrast(); }
+      if (/^(analysis|race|learn|study)-/.test(c)) { hud(c); header(c); }
+      if (c.startsWith('analysis-')) {
+        const pb = document.querySelector('[data-panel=race] .pb'), t = $('board');
+        check(`race-fit ${c}: table not clipped horizontally`, t.offsetWidth <= pb.clientWidth - 24 + 1, `table ${t.offsetWidth} in ${pb.clientWidth - 24}`);
+      }
+      if (c === 'header-widths') {
+        const v = document.querySelector('section.view');
+        for (const w of [560, 480, 420, 360, 300]) { v.style.width = w + 'px'; v.style.justifySelf = 'start'; await tick(50); header(`at ${w}px`); }
+      }
+      if (c === 'narrow-800') { touch(); header(c); }
+    } catch (e) { check('test code', false, e.stack); }
+    window.__ui.results = res; window.__ui.done = true;
+  }
+  return;
+}
+
+// ======================= parent: run every case in an iframe =======================
+const CASES = [
+  ['pilot-1280', 1280, 720, 'pilot'], ['pilot-1366', 1366, 768, 'pilot'], ['pilot-1440', 1440, 900, 'pilot'],
+  ['pilot-1920', 1920, 1080, 'pilot'], ['pilot-2560', 2560, 1400, 'pilot'],
+  ['analysis-1280', 1280, 720, 'analysis'], ['race-1280', 1280, 720, 'race'], ['learn-1280', 1280, 720, 'learn'],
+  ['study-1280', 1280, 720, 'study'], ['analysis-1440', 1440, 900, 'analysis'],
+  ['header-widths', 1440, 900, 'flight'], ['narrow-800', 800, 1000, 'pilot']
+].filter(c => !q.get('only') || q.get('only').split(',').includes(c[0]));
+
+addEventListener('DOMContentLoaded', async () => {
+  const out = document.getElementById('self'), all = [];
+  const one = ([name, w, h, layout]) => new Promise(ok => {
+    const f = document.createElement('iframe');
+    f.style.cssText = `width:${w}px;height:${h}px;border:0;position:absolute;left:0;top:0`;
+    f.src = `ui-layout.html?child=1&case=${name}&layout=${layout}`;
+    document.body.appendChild(f);
+    const t0 = Date.now();
+    const poll = setInterval(() => {
+      const u = f.contentWindow && f.contentWindow.__ui;
+      if ((u && u.done) || Date.now() - t0 > 40000) {
+        clearInterval(poll);
+        const r = (u && u.results) || [{ name: name + ' did not finish', ok: false, detail: (u && u.errors.join('; ')) || '' }];
+        for (const e of (u && u.errors) || []) if (!/favicon/.test(e)) r.push({ name: name + ' page error', ok: false, detail: e });
+        r.forEach(x => { x.case = name; all.push(x); });
+        f.remove(); ok();
+      }
+    }, 100);
+  });
+  for (const c of CASES) await one(c);
+  out.textContent = all.map(x => `${x.ok ? 'PASS' : 'FAIL'} [${x.case}] ${x.name} — ${x.detail}`).join('\n');
+  const bad = all.filter(x => !x.ok);
+  document.title = bad.length ? `FAIL (${bad.length}/${all.length}): ` + bad.map(x => `[${x.case}] ${x.name}`).join(' ;; ') : `ALL PASS ui-layout: ${all.length} checks in ${CASES.length} cases`;
+});
+})();
+</script>
+</head>
+<body><pre id="self"></pre></body>
+</html>

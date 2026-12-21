@@ -21,13 +21,13 @@ const setText = (el, s) => { s = String(s); if (el._t !== s) { el._t = s; el.tex
 const setClass = (el, s) => { if (el._c !== s) { el._c = s; el.className = s; } };
 const setWidth = (el, s) => { if (el._w !== s) { el._w = s; el.style.width = s; } };
 const opts = { ...DEFAULTS };
-const rng = makeRng((Date.now() % 1e9) | 0);
+let rng = makeRng((Date.now() % 1e9) | 0);
 const rec = new Recorder();
 let autoTraj = null, honestCol = null, calSrc = 'autopilot flights', h = null;
 
 const S = {
   drone: new Quad(), mode: 'beginner', cam: 'chase', crashT: null, flightT: 0, hudAcc: 0, t: 0, nextPkt: 0, seq: 0, bank: null,
-  atk: null, tOn: 0, first: {}, prevAl: {}, fa: {}, honestT: 0, lastRace: null,
+  atk: null, tOn: 0, first: {}, prevAl: {}, held: {}, onsetAl: {}, fa: {}, honestT: 0, lastRace: null,
   reports: [], est: [], trail: [], lastFrame: null, stats: null, trailAcc: 0, src: 'Keyboard'
 };
 
@@ -46,10 +46,24 @@ function log(msg, cls = '') {
 // ---------- calibration ----------
 const fmtFA = () => ({ 5: '1 false alarm per 2 min', 1: '1 false alarm per 10 min', 0.1667: '1 false alarm per hour' })[opts.faPerTenMin] || `${opts.faPerTenMin} per 10 min`;
 
+// "My flying" = every recorded segment of at least MIN_SEG seconds. Segments end at a respawn, crash or
+// reset (traj.js Recorder), so a teleport is never replayed as flight.
+const MIN_SEG = 30;
+
+// Honest replay of every segment, pooled. collectHonest keeps each trajectory as its own track (fresh
+// detector bank), so segments are never joined: interpolating across a break would replay the teleport
+// as flight. Passes are chosen for ~2 h of replay in total.
+function poolHonest(trajs) {
+  const T = trajs.reduce((a, tr) => a + tr.T, 0);
+  const col = collectHonest(trajs, opts, 11, Math.min(200, Math.ceil(7200 / Math.max(30, T))));
+  col.segments = trajs.length; col.seconds = T;
+  return col;
+}
+
 function calibrate(src) {
-  if (src === 'mine') {
-    const tr = rec.traj();
-    honestCol = collectHonest(tr, opts, 11, Math.min(200, Math.ceil(7200 / Math.max(30, tr.T))));
+  const mine = src === 'mine' ? rec.trajs(MIN_SEG) : [];
+  if (src === 'mine' && mine.length) {
+    honestCol = poolHonest(mine);
     calSrc = 'your recorded flying';
   } else {
     autoTraj = autoTraj || genAutoTraj(7, 30);
@@ -67,36 +81,52 @@ function applyThresholds() {
 }
 
 // ---------- track / spoof control ----------
+// The detection side gets only receiver-side settings (bearing noise, packet rate), never the
+// attacker's (type, drift speed, jump sizes, smart flag): TF-32.
+const detOpts = () => ({ bearingSigDeg: opts.bearingSigDeg, rate: opts.rate });
+// Fused detectors (config.js entries with `fuse`) are built outside the bank from their members'
+// statistics, each over its own threshold, as fuse() in detectors.js does. None listed: nothing to do.
+const FUSED = DETECTORS.filter(d => d.fuse);
+
 function resetTrack(clearCounts) {
-  S.bank = new DetectorBank(h, opts);
-  S.prevAl = {}; S.first = {}; S.reports = []; S.est = []; S.lastFrame = null; S.stats = null;
+  S.bank = new DetectorBank(h, detOpts());
+  S.prevAl = {}; S.held = {}; S.onsetAl = {}; S.first = {}; S.reports = []; S.est = []; S.lastFrame = null; S.stats = null;
   if (clearCounts) { S.fa = {}; S.honestT = 0; }
   if (S.atk) { S.atk = null; syncSpoofBtn(); }
   consoleDirty = true;
   updateBoard();
 }
 
+// Ends the running attack. A spoof logs its race result; returns true if it was a spoof.
+// A detector that was already alarming when the spoof started and never cleared is not a catch.
+function endAttack() {
+  const ty = S.atk.type;
+  S.atk = null;
+  syncSpoofBtn();
+  if (!ATTACKS[ty].spoof) { log('GPS glitch cancelled'); return false; }
+  S.lastRace = {};
+  const hits = [], miss = [], held = [];
+  for (const d of DETECTORS) {
+    const f = S.first[d.id];
+    S.lastRace[d.id] = f !== undefined ? f.toFixed(1) + ' s' : S.onsetAl[d.id] ? 'already alarming' : 'missed';
+    if (f !== undefined) hits.push([d.id, f]); else (S.onsetAl[d.id] ? held : miss).push(d.id);
+  }
+  hits.sort((a, b) => a[1] - b[1]);
+  log(`Race result: ${hits.map(([id, f]) => `${id} ${f.toFixed(1)} s`).join(', ') || 'nobody caught it'}${miss.length ? ` · missed: ${miss.join(', ')}` : ''}${held.length ? ` · already alarming at the start: ${held.join(', ')}` : ''}`, 'on');
+  return true;
+}
+
 function toggleSpoof() {
   if (S.atk) {
-    const ty = S.atk.type;
-    S.atk = null;
-    if (ATTACKS[ty].spoof) {
-      S.lastRace = {};
-      const hits = [], miss = [];
-      for (const d of DETECTORS) {
-        const f = S.first[d.id];
-        S.lastRace[d.id] = f === undefined ? 'missed' : f.toFixed(1) + ' s';
-        if (f === undefined) miss.push(d.id); else hits.push([d.id, f]);
-      }
-      hits.sort((a, b) => a[1] - b[1]);
-      log(`Race result: ${hits.map(([id, f]) => `${id} ${f.toFixed(1)} s`).join(', ') || 'nobody caught it'}${miss.length ? ` · missed: ${miss.join(', ')}` : ''}`, 'on');
-      resetTrack(false);
-      log('Spoof stopped. Track restarted as a new contact.');
-    } else log('GPS glitch cancelled');
+    if (endAttack()) { resetTrack(false); log('Spoof stopped. Track restarted as a new contact.'); }
   } else {
     S.atk = makeAttack(opts.attack, opts, rng, S.drone.state());
     S.tOn = S.t; S.first = {}; S.lastRace = null;
+    // Snapshot which detectors are alarming right now: they only score once they have cleared first.
+    for (const d of DETECTORS) S.held[d.id] = S.onsetAl[d.id] = !!S.prevAl[d.id];
     log(`${ATTACKS[opts.attack].name} started`, 'on');
+    const on = DETECTORS.filter(d => S.onsetAl[d.id]).map(d => d.id);
+    if (on.length && ATTACKS[opts.attack].spoof) log(`Already alarming at the start: ${on.join(', ')}. They count only if they clear and alarm again.`, 'fa');
   }
   syncSpoofBtn();
 }
@@ -117,6 +147,7 @@ function pickAttack(a) {
 
 // ---------- one received packet ----------
 function onPacket() {
+  if (S.drone.crashed) return;                           // a crashed drone is down: nothing sent, nothing scored
   const dtP = 1 / opts.rate;
   S.seq++;
   const tr = S.drone.state();
@@ -126,6 +157,9 @@ function onPacket() {
     a = S.atk;
     if (S.atk.done) { S.atk = null; log('GPS glitch over'); syncSpoofBtn(); }
   }
+  // Honest time, defined as in benchmark.js: every TRANSMITTED packet interval (received or dropped) once
+  // the track is past warm-up, with no attack running (a GPS glitch is not honest flight either).
+  if (!a && S.bank.n > CFG.det.warmup) S.honestT += dtP;
   if (rng() < CFG.dropProb) return;                      // packet missed by the receivers
   const f = makeFrame(rng, S.t, S.seq, tr, a, opts);
   S.lastFrame = f;
@@ -134,20 +168,25 @@ function onPacket() {
 
   // ---- truth firewall: the detector bank only ever receives the frame ----
   const s = S.bank.process(f);
+  if (s) for (const d of FUSED) s[d.id] = Math.max(...d.fuse.map(m => s[m] / h[m]));
   if (S.bank.kf.ready) { S.est.push(S.bank.kf.pos()); if (S.est.length > 80) S.est.shift(); }
   if (!s) { boardDirty = true; return; }
   S.stats = s;
 
-  const spoofOn = !!(S.atk && ATTACKS[S.atk.type].spoof);
-  if (!spoofOn) S.honestT += dtP;
+  const spoofOn = !!(a && ATTACKS[a.type].spoof);
   for (const d of DETECTORS) {
     const al = s[d.id] > h[d.id];
-    if (spoofOn && al && S.first[d.id] === undefined) {
-      S.first[d.id] = S.t - S.tOn;
-      log(`${d.id} ${d.name} flagged the spoof after ${S.first[d.id].toFixed(1)} s`, 'hit');
-    } else if (!spoofOn && al && !S.prevAl[d.id]) {
-      S.fa[d.id] = (S.fa[d.id] || 0) + 1;
-      log(`${d.id} ${d.name}: false alarm${S.atk ? ' during GPS glitch' : ''}`, 'fa');
+    if (spoofOn) {
+      // A catch needs an alarm the spoof caused: a detector alarming at onset must clear first.
+      if (!al) S.held[d.id] = false;
+      else if (S.first[d.id] === undefined && !S.held[d.id]) {
+        S.first[d.id] = S.t - S.tOn;
+        log(`${d.id} ${d.name} flagged the spoof after ${S.first[d.id].toFixed(1)} s`, 'hit');
+      }
+    } else if (al && !S.prevAl[d.id]) {
+      // During an honest GPS glitch an alarm is logged but not counted (benchmark.js excludes glitch time too).
+      if (a) log(`${d.id} ${d.name}: alarm during GPS glitch (not counted as a false alarm)`, 'fa');
+      else { S.fa[d.id] = (S.fa[d.id] || 0) + 1; log(`${d.id} ${d.name}: false alarm`, 'fa'); }
     }
     S.prevAl[d.id] = al;
   }
@@ -178,7 +217,7 @@ function updateBoard() {
     setText(chip, r >= 1 ? 'Alarm' : r >= 0.6 ? 'Rising' : 'Clear');
     setClass(chip, 'chip' + (r >= 1 ? ' alarm' : r >= 0.6 ? ' warn' : ''));
     const f = S.first[d.id];
-    setText($('d-' + d.id), f !== undefined ? f.toFixed(1) + ' s' : spoofOn ? '…' : S.lastRace ? S.lastRace[d.id] : '–');
+    setText($('d-' + d.id), f !== undefined ? f.toFixed(1) + ' s' : spoofOn ? (S.held[d.id] ? 'already alarming' : '…') : S.lastRace ? S.lastRace[d.id] : '–');
     setText($('f-' + d.id), S.fa[d.id] || 0);
   }
   setText($('boardnote'), `Honest flight this track: ${(S.honestT / 60).toFixed(1)} min. Every threshold targets ${fmtFA()}. The white tick on each bar is the alarm line.`);
@@ -195,8 +234,8 @@ function updateChips() {
   if (!S.stats) { setText(c, S.lastFrame ? 'Acquiring track' : 'Waiting for packets'); setClass(c, 'chip'); return; }
   let n = 0;
   for (const d of DETECTORS) if (S.stats[d.id] > h[d.id]) n++;
-  if (S.stats.D7 > h.D7) { setText(c, `Spoof suspected · ${n} of 7 alarming`); setClass(c, 'chip alarm'); }
-  else if (n) { setText(c, `${n} of 7 alarming`); setClass(c, 'chip warn'); }
+  if (S.stats.D7 > h.D7) { setText(c, `Spoof suspected · ${n} of ${DETECTORS.length} alarming`); setClass(c, 'chip alarm'); }
+  else if (n) { setText(c, `${n} of ${DETECTORS.length} alarming`); setClass(c, 'chip warn'); }
   else { setText(c, 'Track consistent'); setClass(c, 'chip'); }
 }
 
@@ -219,10 +258,20 @@ function setCam(c) {
   S.cam = c;
   document.querySelectorAll('.cm').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c ? 'true' : 'false'));
 }
+// A crash or respawn ends the contact: any spoof ends with its race result, the detectors start a fresh
+// track (the teleport, or the frozen wreck, must never reach them as flight: TF-23), and the recorder starts
+// a new segment so calibration never replays the jump (TF-35).
+function newContact(why) {
+  if (S.atk) endAttack();
+  resetTrack(false);
+  rec.cut();
+  log(why);
+}
 function respawn() {
   S.drone.reset(...SPAWN);
   sticks.reset();
   S.crashT = null; S.flightT = 0; S.trail = [];
+  newContact('Respawned. Track restarted as a new contact.');
 }
 
 const sticks = new Sticks({
@@ -231,7 +280,7 @@ const sticks = new Sticks({
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { toggleSpoof(); return true; }
     const n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     if (n >= 0) { pickAttack(['jumpA', 'jumpB', 'drift', 'glitch'][n]); return true; }
-    if (e.code === 'KeyR') { resetTrack(true); log('Track reset'); return true; }
+    if (e.code === 'KeyR') { resetTrack(true); rec.cut(); log('Track reset'); return true; }
     if (e.code === 'KeyM') { setMode(S.mode === 'acro' ? 'beginner' : 'acro'); return true; }
     if (e.code === 'KeyC') { setCam(S.cam === 'fpv' ? 'chase' : 'fpv'); return true; }
     if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') { respawn(); return true; }
@@ -298,12 +347,10 @@ function updateHud(st) {
 let lapT = 0;
 const lap = k => { const t = performance.now(); perf.add(k, t - lapT); lapT = t; };
 
-function loop(now) {
-  lapT = performance.now();
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now; acc += dt;
-  const cmd = sticks.read(dt);
-  S.src = cmd.src;
+// One frame of simulation, no drawing: fixed physics steps (packets fire inside them), flight time,
+// the recorder and crash handling. dt is frame time (s). The frame loop and the page test both call it.
+function advance(dt, cmd) {
+  acc += dt;
   while (acc >= CFG.physDt) {
     S.drone.step(cmd, S.mode, CFG.physDt);
     S.t += CFG.physDt; acc -= CFG.physDt;
@@ -314,15 +361,25 @@ function loop(now) {
     }
   }
   const st = S.drone.state();
-  const speed = Math.hypot(st.v[0], st.v[1]);
-  if (!st.onGround && !st.crashed) S.flightT += dt;
-  if (speed > 0.3 && !st.crashed) rec.push(st, dt);      // recorder keeps horizontal motion only
+  // Record every airborne frame (a hover is honest flight too); on the ground or crashed, nothing.
+  if (!st.onGround && !st.crashed) { S.flightT += dt; rec.push(st, dt); }
   if (st.crashed) {                                        // auto-respawn 2 s after a crash
-    if (S.crashT === null) { S.crashT = now; log('Crashed. Respawning.', 'fa'); }
-    else if (now - S.crashT > 2000) respawn();
+    if (S.crashT === null) { S.crashT = S.t; log('Crashed. Respawning in 2 s.', 'fa'); newContact('Track ended at the crash.'); }
+    else if (S.t - S.crashT > 2) respawn();
   }
   S.trailAcc += dt;
   if (S.trailAcc > 0.05) { S.trailAcc = 0; S.trail.push(st.p); if (S.trail.length > 300) S.trail.shift(); }
+  return st;
+}
+
+function loop(now) {
+  lapT = performance.now();
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const cmd = sticks.read(dt);
+  S.src = cmd.src;
+  const st = advance(dt, cmd);
+  const speed = Math.hypot(st.v[0], st.v[1]);
 
   // Tag = where the broadcast says the drone is (horizontal); drawn at the drone's height.
   let tag = null;
@@ -350,8 +407,12 @@ function loop(now) {
   if (S.hudAcc > 0.1) { S.hudAcc = 0; updateHud(st); }
   if (boardDirty) { boardDirty = false; updateBoard(); }
   updateChips();
-  const noRec = rec.seconds < 60;
-  if (CALMINE.disabled !== noRec) CALMINE.disabled = noRec;
+  S.recAcc = (S.recAcc || 0) + dt;
+  if (S.recAcc > 1) {                                      // once a second: trajs() copies the samples
+    S.recAcc = 0;
+    const noRec = rec.trajs(MIN_SEG).reduce((a, tr) => a + tr.T, 0) < 60;
+    if (CALMINE.disabled !== noRec) CALMINE.disabled = noRec;
+  }
   lap('ui');
   perf.frame(now);
   requestAnimationFrame(loop);
@@ -375,7 +436,9 @@ $('rate').value = String(opts.rate);
 $('rate').addEventListener('change', e => { opts.rate = +e.target.value; calibrate(calSrc.startsWith('your') ? 'mine' : 'auto'); log(`Packet rate ${opts.rate} Hz: thresholds recalibrated`); });
 $('faPerTenMin').value = String(opts.faPerTenMin);
 $('faPerTenMin').addEventListener('change', e => { opts.faPerTenMin = +e.target.value; applyThresholds(); log(`False-alarm target: ${fmtFA()}`); });
-$('axes').addEventListener('change', e => { sticks.gamepadAxes = e.target.value.split(',').map(Number); });
+{ const ax = $('axes'), cur = sticks.gamepadAxes.join(',');
+  if ([...ax.options].some(o => o.value === cur)) ax.value = cur;  // TF-53: show restored mapping
+  ax.addEventListener('change', e => { sticks.gamepadAxes = e.target.value.split(',').map(Number); }); }
 document.querySelectorAll('.fm').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
 document.querySelectorAll('.cm').forEach(b => b.addEventListener('click', () => setCam(b.dataset.c)));
 $('smart').checked = opts.smart;
@@ -383,13 +446,17 @@ $('smart').addEventListener('change', e => { opts.smart = e.target.checked; });
 
 document.querySelectorAll('.atk').forEach(b => b.addEventListener('click', () => pickAttack(b.dataset.a)));
 $('spoof').addEventListener('click', toggleSpoof);
-$('reset').addEventListener('click', () => { resetTrack(true); log('Track reset'); });
+$('reset').addEventListener('click', () => { resetTrack(true); rec.cut(); log('Track reset'); });
 $('calMine').addEventListener('click', () => { calibrate('mine'); log('Recalibrated on your recorded flying'); });
 // Mouse clicks shouldn't leave focus on a button, or Space would press it instead of toggling the spoof.
 // Delegated, so buttons that layout.js adds to panel headers are covered too.
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail > 0) b.blur(); });
 // Likewise a slider or dropdown that keeps focus would swallow WASD / Space, so release it after a change.
-document.addEventListener('change', e => { if (e.target.matches('select, input[type=range]')) e.target.blur(); });
+// Only after a pointer change: a keyboard step must keep focus so the next arrow adjusts the control again.
+let lastInputPointer = false;
+document.addEventListener('pointerdown', () => { lastInputPointer = true; }, true);
+document.addEventListener('keydown', () => { lastInputPointer = false; }, true);
+document.addEventListener('change', e => { if (lastInputPointer && e.target.matches('select, input[type=range]')) e.target.blur(); });
 
 // ---------- benchmark ----------
 const trialsEl = $('trials');
@@ -399,7 +466,13 @@ $('runBench').addEventListener('click', async () => {
   const src = $('bsrc').value;
   let traj;
   if (src === 'mine') {
-    if (rec.seconds < 70) { $('bnote').textContent = `Fly at least 70 s first. Recorded so far: ${rec.seconds.toFixed(0)} s.`; return; }
+    // runBench cuts its windows from ONE contiguous segment (preRoll + 10 s + Tmax, see benchmark.js),
+    // so what counts is the longest flight without a crash, respawn or reset, not the total.
+    const need = CFG.bench.preRoll + 10 + CFG.bench.Tmax + 1;
+    if (rec.longestSeconds - rec.dt < need) {
+      $('bnote').textContent = `Needs ${need} s of continuous flight (no crash, respawn or reset). Longest so far: ${rec.longestSeconds.toFixed(0)} s.`;
+      return;
+    }
     traj = rec.traj();
   } else traj = genAutoTraj(99, 20);
   const btn = $('runBench');
@@ -448,4 +521,10 @@ pickAttack(opts.attack);
 calibrate('auto');
 setMode('beginner');
 log('Calibrated. W climbs, arrows move, M switches to FPV mode.');
+// Test hook for tests/mainflow.html: live state plus the actions that page drives (advance replaces the
+// frame loop there, seed makes a run repeatable). The app itself never uses it.
+window.__sdb = {
+  S, rec, opts, advance, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts,
+  get h() { return h; }, get honestCol() { return honestCol; }, seed: s => { rng = makeRng(s); }
+};
 requestAnimationFrame(loop);

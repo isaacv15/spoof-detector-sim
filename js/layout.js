@@ -98,8 +98,8 @@ export function initLayout($) {
     const x = document.createElement('button');
     x.className = 'x';
     x.textContent = '✕';
-    x.title = 'Close panel';
-    x.setAttribute('aria-label', 'Close panel');
+    x.title = `Close ${head.querySelector('b').textContent}`;   // distinct names for screen readers
+    x.setAttribute('aria-label', x.title);
     x.addEventListener('click', () => close(id));
     head.append(mv, x);
   }
@@ -136,11 +136,14 @@ export function initLayout($) {
   // Auto split for a docked console that has no stored weight. The world is 8:5, so a canvas of
   // width w needs height 5w/8 to show it without letterbox bars. Give the console that height,
   // unless the other panels in the dock would then have to scroll; in that case shrink it, but
-  // no further than 2:1 (side bars ≤ 20% of the width). Heights are set as flex weights in px:
+  // no further than 3:1 (side bars ≤ 23% of the width each; at 1280×720 the Pilot dock needs
+  // about 2.6:1 to show every detector row). Heights are set as flex weights in px:
   // with flex-basis 0, height_i = free·w_i/Σw, so weights that sum to the free height are exact.
   // Height a panel needs to show its body without scrolling (bottom of its last child + padding).
   const tall = el => {
-    const pb = el.querySelector('.pb'), last = pb && pb.lastElementChild;
+    const pb = el.querySelector('.pb');
+    let last = pb && pb.lastElementChild;
+    while (last && !last.getClientRects().length) last = last.previousElementSibling;   // skip hidden (display:none) children
     if (!last) return el.offsetHeight;
     const inner = last.getBoundingClientRect().bottom - pb.getBoundingClientRect().top + pb.scrollTop + parseFloat(getComputedStyle(pb).paddingBottom);
     return el.offsetHeight - pb.clientHeight + inner;
@@ -155,7 +158,7 @@ export function initLayout($) {
     const free = d.clientHeight - (ids.length - 1) * 8;     // 8 px per divider
     const chrome = c.offsetHeight - cv.clientHeight, w = cv.clientWidth;
     const need = others.reduce((a, id) => a + tall(panel[id]), 0);
-    let hc = Math.min(w * 5 / 8 + chrome, Math.max(w / 2 + chrome, free - need));
+    let hc = Math.min(w * 5 / 8 + chrome, Math.max(w / 3 + chrome, free - need));
     hc = clamp(hc, minH(c), Math.max(minH(c), free - others.reduce((a, id) => a + minH(panel[id]), 0)));
     const wo = others.reduce((a, id) => a + weight(id), 0);
     c.style.flexGrow = hc.toFixed(1);
@@ -174,6 +177,12 @@ export function initLayout($) {
   }
   const ro = new ResizeObserver(() => { arrangeViews(); fitConsole(); });
   ro.observe(stage); ro.observe(dock.left); ro.observe(dock.right);
+  // Panel contents change height without the dock changing size (the scoreboard is filled after
+  // this runs; longer text wraps), so watch every panel body's children too. The refit waits for
+  // a task: resizing panels inside this callback would trip the ResizeObserver loop error.
+  let refit = 0;
+  const roBody = new ResizeObserver(() => { if (!refit) refit = setTimeout(() => { refit = 0; fitConsole(); }); });
+  for (const id of PANEL_IDS) for (const el of panel[id].querySelectorAll('.pb > *')) roBody.observe(el);
   if (document.fonts) document.fonts.ready.then(fitConsole);   // web fonts change text wrapping
 
   // A divider between two panels in a dock. Dragging moves height from one to the other and

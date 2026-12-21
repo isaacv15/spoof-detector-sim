@@ -9,7 +9,9 @@ export const CFG = {
   // Top speed = aMax / drag ≈ 17.8 m/s.
   drone: { aMax: 8, drag: 0.45, tau: 0.12 },
 
-  gps: { sigP: 1.5, sigV: 0.3 },        // honest GPS noise in each broadcast (1σ)
+  // Honest GPS noise in each broadcast (1σ). Altitude is noisier than horizontal position (generic
+  // GNSS behaviour), so it has its own σ; vertical velocity uses sigV like the horizontal axes.
+  gps: { sigP: 1.5, sigV: 0.3, sigPz: 2.5 },
   dropProb: 0.05,                        // fraction of packets the receivers miss
 
   // RF receivers of the detection platform (fixed sites). They measure the bearing
@@ -19,9 +21,25 @@ export const CFG = {
     { id: 'R2', x: 690, y: 40 }
   ],
 
-  kf: { sigA: 4.0 },                     // Kalman process noise: expected pilot acceleration (1σ, m/s²)
-  det: { W: 5, k5: 2, k6: 2, warmup: 4 },// window length, CUSUM allowances, packets ignored after track start
-  bench: { preRoll: 20, Tmax: 30 }       // benchmark: honest seconds before attack, max detection time
+  // Kalman process noise: expected pilot acceleration (1σ, m/s²). One value for both flight modes,
+  // because the receiver can't see the mode: 20 m/s² keeps the filter consistent in FPV flight too
+  // (detection-design.md, E3). The D8 bias EKF uses the same motion model.
+  kf: { sigA: 20 },
+  det: {
+    W: 5,          // D4: window length (packets)
+    k5: 2,         // D5: CUSUM allowance above the honest NIS mean (dof)
+    cap5: 2,       // D5: CUSUM capped at cap5 × threshold, and reset to 0 when an alarm episode ends
+    glrWin: 30,    // D6: ramp-GLR window (s); candidate onsets are the packet times inside it
+    qb: 2,         // D8: random-walk intensity of the broadcast offset (m²/s)
+    d8Warmup: 10,  // D8: seconds after a track starts before its statistic counts (the offset estimate is
+                   //     still settling: honest false alarms run ~4× higher in the first 10 s)
+    warmup: 4      // packets ignored after a track starts
+  },
+  // Benchmark: honest seconds before the attack, max detection time, and the fewest hits
+  // a median delay needs before it is shown (fewer hits give a meaningless median).
+  bench: { preRoll: 20, Tmax: 30, minHits: 5 },
+  // Calibration: honest minutes per flight mode, noise replays of each flight, seed of the honest set.
+  calib: { minutesPerMode: 60, passes: 3, seed: 7, noiseSeed: 11 }
 };
 
 export const DEFAULTS = {
@@ -35,12 +53,18 @@ export const DEFAULTS = {
   faPerTenMin: 1        // false-alarm target used to calibrate every threshold
 };
 
+// The detector set. Everything else (bank, calibration, benchmark, scoreboard) follows this list,
+// so removing an entry removes the detector everywhere. IDs stay stable (D1, the old speed bound,
+// was retired: a mode-blind speed limit only catches what D3 already catches).
+//   fuse: [ids]  a fused detector, computed OUTSIDE the bank from its members' statistics, each
+//                divided by its own threshold, and calibrated as one unit (fuse() in detectors.js).
+//                Members must be listed before it.
 export const DETECTORS = [
-  { id: 'D1', name: 'Physics bound',      note: 'Implied speed between packets' },
-  { id: 'D2', name: 'Packet consistency', note: 'Reported velocity vs position change' },
-  { id: 'D3', name: 'Single-packet NIS',  note: 'Kalman innovation, one packet' },
-  { id: 'D4', name: 'Windowed NIS',       note: 'Innovation summed over 5 packets' },
-  { id: 'D5', name: 'CUSUM',              note: 'Innovation evidence built over time' },
-  { id: 'D6', name: 'RF bearing',         note: 'Reported position vs signal bearing' },
-  { id: 'D7', name: 'Fused',              note: 'Worst of D5 and D6, calibrated together' }
+  { id: 'D2', name: 'Packet consistency', note: 'Reported velocity vs position change, each axis over its own noise (χ² 3 dof)' },
+  { id: 'D3', name: 'Single-packet NIS',  note: 'Kalman innovation of one packet (3-D filter, σa 20 m/s²)' },
+  { id: 'D4', name: 'Windowed NIS',       note: 'Innovation summed over the last 5 packets' },
+  { id: 'D5', name: 'CUSUM',              note: 'Innovation evidence built over time, capped and reset after each alarm' },
+  { id: 'D6', name: 'RF bearing',         note: 'Signal bearing vs the reported position: ramp test with unknown start' },
+  { id: 'D8', name: 'Bias EKF',           note: 'Estimates the broadcast offset from position + bearings; alarm on its size' },
+  { id: 'D7', name: 'Fused',              note: 'Worst of D3 and D8, each over its own threshold, calibrated together', fuse: ['D3', 'D8'] }
 ];

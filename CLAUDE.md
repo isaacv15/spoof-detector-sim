@@ -20,8 +20,8 @@ It ties the owner's C-UAS internship experience (described only at résumé leve
 ## Run and check
 - Browser: serve the folder (Live Server, `python -m http.server 8080`, or `npm start`); ES modules need a server.
 - Headless check of calibration + benchmark (no browser): `node tools/headless-bench.mjs`
-  Expected pattern: Jump A/B caught by most detectors within ~0.5 s; Drift (smart attacker) caught
-  only by D6 RF bearing and D7 fused (~10–12 s at defaults).
+  Expected pattern (per-mode calibration): Jump A caught by D3–D7 within ~0.4 s; Jump B by D7 in ~2 s, D3–D5 in 4–6 s;
+  Drift (smart attacker) caught only by D6 RF bearing, D8 bias EKF and D7 fused (~7.5–9 s at defaults).
 
 ## Owner preferences
 - Explain the why of each step and how the code is structured before details; math worked step by step

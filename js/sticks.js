@@ -42,9 +42,18 @@ function radial(x, y, dz = STICK.dead) {
 }
 // Axial version for a single axis (the acro throttle must stay linear across its full travel)
 const axial = (v, dz = STICK.dead) => (Math.abs(v) <= dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz));
+// Focus in a form control: the control keeps its keys (Space toggles a checkbox, arrows move a slider).
 const typing = e => {
   const t = e.target;
-  return t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && t.type !== 'checkbox' || (t && t.isContentEditable);
+  return !!t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable);
+};
+const AXES_KEY = 'sdb.gamepadAxes.v1';
+const loadAxes = () => {
+  try {
+    const a = JSON.parse(localStorage.getItem(AXES_KEY));
+    if (Array.isArray(a) && a.length === 4 && a.every(n => Number.isInteger(n) && n >= 0 && n < 32)) return a;
+  } catch { /* private mode or bad JSON */ }
+  return null;
 };
 
 export class Sticks {
@@ -53,7 +62,7 @@ export class Sticks {
     this.s = { lx: 0, ly: 0, rx: 0, ry: 0 };   // current output
     this.keys = new Set();
     this.src = 'Keyboard';
-    this.gamepadAxes = [0, 1, 2, 3];           // gamepad axis index for lx, ly, rx, ry (ly, ry inverted)
+    this._axes = loadAxes() || [0, 1, 2, 3];   // gamepad axis index for lx, ly, rx, ry (ly, ry inverted); saved in localStorage
     this.padOK = true;
     this.lastGp = null;                        // previous raw gamepad axes, for wake-on-move
     this.pads = [];
@@ -61,7 +70,12 @@ export class Sticks {
     if (rightPad) this.pads.push(this.makePad(rightPad, 'rx', 'ry'));
 
     window.addEventListener('keydown', e => {
+      // macOS sends no keyup for other keys while Meta is down, so drop everything held when it is pressed
+      if (e.key === 'Meta' || e.code === 'MetaLeft' || e.code === 'MetaRight') this.keys.clear();
+      if (e.ctrlKey || e.metaKey || e.altKey) return;     // browser / OS shortcuts are not sim input
       if (typing(e)) return;
+      // Holding Space auto-repeats; the first press is handled below but repeats must not scroll the page either
+      if (e.repeat && e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); return; }
       if (KEYMAP[e.code]) {
         e.preventDefault();                    // arrows/space would otherwise scroll the page
         this.keys.add(e.code);
@@ -73,6 +87,12 @@ export class Sticks {
     window.addEventListener('keyup', e => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
     this.setMode(this.mode);
+  }
+
+  get gamepadAxes() { return this._axes; }
+  set gamepadAxes(a) {
+    this._axes = a;
+    try { localStorage.setItem(AXES_KEY, JSON.stringify(a)); } catch { /* private mode */ }
   }
 
   // Changing mode also moves the throttle stick to a safe spot: centre = hold altitude in beginner;

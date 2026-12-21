@@ -69,10 +69,12 @@ const T2 = { p: [300, 200], v: [5, -3] };               // the same state from t
     ok2 && ok3, `2-D frame ${a.pos.length}-D matches old ${ok2}; 3-D x/y/bearings match 2-D ${ok3}`);
 }
 
-// F4. Old 2-D consumers (DetectorBank → KF2D, D1..D7) read only [0]/[1]: the altitude changes nothing.
+// F4. The detectors use the altitude now (D2/D3 are 3-D, χ²(3)), but the bearing detector D6 is horizontal:
+//     3-D frames and the same frames cut to 2-D give bit-identical D6, and the 3-D frames give 3-D statistics.
+//     (Before the detection redesign this checked that ALL of D1–D7 ignored the altitude.)
 {
-  const rng = makeRng(4), A = new DetectorBank({ D5: Infinity, D6: Infinity }, opts), B = new DetectorBank({ D5: Infinity, D6: Infinity }, opts);
-  let n3 = 0, diff = 0, rows = 0;
+  const rng = makeRng(4), A = new DetectorBank({}, opts), B = new DetectorBank({}, opts);
+  let n3 = 0, diff = 0, rows = 0, dims3 = 0;
   for (let k = 0; k < 600; k++) {
     const t = k * 0.5, tr = { p: [300 + 8 * t, 200 + 40 * Math.sin(t / 7), 40 + 30 * Math.sin(t / 3)], v: [8, 40 / 7 * Math.cos(t / 7), 10 * Math.cos(t / 3)] };
     const fr = makeFrame(rng, t, k, tr, null, opts);
@@ -81,10 +83,11 @@ const T2 = { p: [300, 200], v: [5, -3] };               // the same state from t
     const s = A.process(fr), s2 = B.process(fr2);
     if (!s || !s2) { if (!!s !== !!s2) diff++; continue; }
     rows++;
-    for (const d in s2) if (s[d] !== s2[d]) diff++;
+    if (s.D6 !== s2.D6) diff++;
   }
-  check('F4 detectors/KF fed 3-D frames give bit-identical D1–D7 to the same frames cut to 2-D', n3 === 600 && diff === 0 && rows > 500,
-    `${n3}/600 frames 3-D, ${rows} stat rows, ${diff} differing values`);
+  dims3 = A.kf.dims;
+  check('F4 D6 (horizontal) bit-identical on 3-D vs 2-D-cut frames; the filter runs 3-D on 3-D frames', n3 === 600 && diff === 0 && rows > 500 && dims3 === 3 && B.kf.dims === 2,
+    `${n3}/600 frames 3-D, ${rows} stat rows, ${diff} differing D6 values, filter dims ${dims3} / ${B.kf.dims}`);
 }
 
 // F5. sampleTraj interpolates altitude, and the Recorder keeps it end to end.
@@ -137,37 +140,34 @@ const segsOf = rec => (typeof rec.trajs === 'function' ? rec.trajs() : [rec.traj
 const recWith = () => { const r = new Recorder(); fly(r, 400, 250, 120); try_(() => r.cut()); fly(r, 150, 150, 120); return r; };
 const recWithout = () => { const r = new Recorder(); fly(r, 400, 250, 240); return r; };
 
-// S3. A teleport across a break never reaches the detectors as velocity: replay each segment as its own
-//     track (fresh bank), and the largest D1 implied speed stays near flight speed.
+// S3. A teleport across a break never reaches the detectors: replay each segment as its own track
+//     (fresh bank), and the largest packet-consistency (D2) and NIS (D3) values stay near a no-respawn flight.
+//     (D1, the implied-speed check this used before, was retired in the detection redesign.)
 {
-  const maxD1 = segs => {
-    const rng = makeRng(5); let m = 0;
+  const maxOf = segs => {
+    const rng = makeRng(5); const m = { D2: 0, D3: 0 };
     for (const tr of segs) {
-      const bank = new DetectorBank({ D5: Infinity, D6: Infinity }, opts); let seq = 0;
-      for (let t = 0; t < tr.T; t += 1 / opts.rate) { const s = bank.process(makeFrame(rng, t, ++seq, sampleTraj(tr, t), null, opts)); if (s) m = Math.max(m, s.D1); }
+      const bank = new DetectorBank({}, opts); let seq = 0;
+      for (let t = 0; t < tr.T; t += 1 / opts.rate) {
+        const s = bank.process(makeFrame(rng, t, ++seq, sampleTraj(tr, t), null, opts));
+        if (s) { m.D2 = Math.max(m.D2, s.D2); m.D3 = Math.max(m.D3, s.D3); }
+      }
     }
     return m;
   };
-  const m = maxD1(segsOf(recWith())), m0 = maxD1(segsOf(recWithout()));
-  check('S3 teleport across a break gives no giant velocity (max D1 within 1.5× of a no-respawn flight)', m < 1.5 * m0 && m < 40,
-    `max D1 ${f(m, 1)} m/s with respawn vs ${f(m0, 1)} m/s without`);
+  const m = maxOf(segsOf(recWith())), m0 = maxOf(segsOf(recWithout()));
+  check('S3 teleport across a break gives no giant statistic (max D2, D3 within 2× of a no-respawn flight)', m.D2 < 2 * m0.D2 && m.D3 < 2 * m0.D3,
+    `max D2 ${f(m.D2, 1)} / D3 ${f(m.D3, 1)} with respawn vs ${f(m0.D2, 1)} / ${f(m0.D3, 1)} without`);
 }
 
 // S4. Calibration on per-segment replays (pooled stats) is not inflated by the respawn.
 {
-  const cal = segs => {
-    const pooled = { stats: {}, minutes: 0 };
-    segs.forEach((tr, i) => {
-      const c = collectHonest(tr, opts, 11 + i, 6);
-      for (const k in c.stats) (pooled.stats[k] = pooled.stats[k] || []).push(...c.stats[k]);
-      pooled.minutes += c.minutes;
-    });
-    return thresholdsFrom(pooled, opts);
-  };
+  // collectHonest takes the segments as an array and replays each as its own track (D1 replaced by D2).
+  const cal = segs => thresholdsFrom(collectHonest(segs, opts, 11, 6), opts);
   const h = cal(segsOf(recWith())), h0 = cal(segsOf(recWithout()));
-  const worst = Math.max(...['D1', 'D3', 'D5'].map(k => h[k] / h0[k]));
-  check('S4 per-segment calibration: D1/D3/D5 thresholds within 1.5× of a no-respawn flight', worst < 1.5,
-    `with respawn D1 ${f(h.D1, 1)} D3 ${f(h.D3, 1)} D5 ${f(h.D5, 1)}; without D1 ${f(h0.D1, 1)} D3 ${f(h0.D3, 1)} D5 ${f(h0.D5, 1)}; worst ratio ${f(worst)}`);
+  const worst = Math.max(...['D2', 'D3', 'D5'].map(k => h[k] / h0[k]));
+  check('S4 per-segment calibration: D2/D3/D5 thresholds within 1.5× of a no-respawn flight', worst < 1.5,
+    `with respawn D2 ${f(h.D2, 1)} D3 ${f(h.D3, 1)} D5 ${f(h.D5, 1)}; without D2 ${f(h0.D2, 1)} D3 ${f(h0.D3, 1)} D5 ${f(h0.D5, 1)}; worst ratio ${f(worst)}`);
 }
 
 // S5. 30-min cap counts samples over all segments: the oldest go first, an emptied segment disappears.

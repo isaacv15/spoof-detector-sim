@@ -11,7 +11,7 @@
 .stick{position:absolute;bottom:var(--edge);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:3;user-select:none;-webkit-user-select:none}
 .stick.l{left:var(--edge)}
 .stick.r{right:var(--edge)}
-.pad{position:relative;width:var(--pad);height:var(--pad);border:1px solid rgba(154,168,176,.45);border-radius:10px;
+.pad{position:relative;width:var(--pad);height:var(--pad);border:1px solid rgba(231,236,239,.7);border-radius:10px;
   background:
     linear-gradient(rgba(154,168,176,.28),rgba(154,168,176,.28)) center/1px 100% no-repeat,
     linear-gradient(rgba(154,168,176,.28),rgba(154,168,176,.28)) center/100% 1px no-repeat,
@@ -25,7 +25,7 @@
   transform:translate(-50%,-50%) translate(calc(var(--sx,0) * var(--travel)),calc(var(--sy,0) * var(--travel) * -1));will-change:transform}
 .pad.held .dot{opacity:1;background:var(--est);box-shadow:0 0 0 2px rgba(15,20,23,.75),0 0 12px rgba(92,200,218,.55)}
 /* acro: the throttle axis doesn't centre, so mark its zero at the bottom edge */
-.pad[data-mode=acro]#padL::after{content:"";position:absolute;left:18%;right:18%;bottom:6px;height:2px;border-radius:1px;background:rgba(255,107,87,.5)}
+.pad[data-mode=acro]#padL::after{content:"";position:absolute;left:18%;right:18%;bottom:6px;height:2px;border-radius:1px;background:var(--tag);box-shadow:0 0 0 1px rgba(15,20,23,.6)}
 .stick .lbl{font:500 10.5px "IBM Plex Mono",ui-monospace,monospace;letter-spacing:.08em;color:var(--osd);text-shadow:var(--osd-shadow);white-space:nowrap}
 
 /* ---------- OSD (never takes input) ----------
@@ -36,8 +36,8 @@
      bottom centre   mode badge + armed / crashed flag */
 .hud{--above:calc(var(--edge) + var(--pad) + 22px);position:absolute;inset:0;z-index:2;pointer-events:none;
   font:500 12px "IBM Plex Mono",ui-monospace,monospace;color:var(--osd);text-shadow:var(--osd-shadow);font-variant-numeric:tabular-nums}
-.hud .k{color:rgba(231,236,239,.62);font-size:10.5px;letter-spacing:.08em;margin-right:5px}
-.hud .u{color:rgba(231,236,239,.62);font-size:10.5px;margin-left:3px}
+.hud .k{color:rgba(231,236,239,.9);font-size:10.5px;letter-spacing:.08em;margin-right:5px}
+.hud .u{color:rgba(231,236,239,.9);font-size:10.5px;margin-left:3px}
 .hud b{font-weight:500;font-size:14px}
 
 .hud-hdg{position:absolute;top:var(--edge);left:50%;transform:translateX(-50%)}
@@ -69,13 +69,23 @@
 .hud-cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:var(--osd)}
 
 /* centre message (e.g. CRASHED · press R), shown only when it has text */
-.hud-msg{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-size:13px;letter-spacing:.06em;white-space:nowrap}
+.hud-msg{position:absolute;left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-size:13px;letter-spacing:.06em;
+  width:max-content;max-width:calc(100% - 2 * (var(--edge) + var(--pad)) - 12px);text-align:center;line-height:1.3}
 .hud-msg:empty{display:none}
 .hud-msg.alarm{color:var(--alarm)}
 
 /* short views: altitude moves under the timer so it can't meet the speed readout */
 @container (max-height:360px){
   .hud-alt{top:calc(var(--edge) + 20px);transform:none}
+}
+/* very short views (e.g. 1280x720 Analysis / Study, ~165 px tall): smaller pads without labels,
+   so THR / SPD sit low enough to clear ALT; the crash message replaces the crosshair (UI-16) */
+@container (max-height:240px){
+  .stick,.hud{--pad:clamp(48px,30cqmin,76px)}
+  .stick .lbl{display:none}
+  .hud{--above:calc(var(--edge) + var(--pad) + 4px)}
+  .hud-msg{top:50%;transform:translate(-50%,-50%)}
+  .hud:has(.hud-msg:not(:empty)) .hud-cross{display:none}
 }
 @container (max-width:420px){
   .hud{font-size:11px}
@@ -90,5 +100,5 @@
 /* Low quality: no backdrop blur behind the stick pads (it re-blurs the 3-D view under them every frame) */
 .cv.fpv.q-low .pad{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:rgba(15,20,23,.62)}
 /* Calibration & display: gamepad mapping and render quality share one row */
-.controls .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.controls .pair{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px}
 .controls .pair .sel{grid-template-columns:auto minmax(0,1fr);gap:6px}
