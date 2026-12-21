@@ -88,6 +88,7 @@ export class DetectorBank {
     this.hist = [];                  // D6: recent { t, u: { channel: normalised residual } }
     this.d8 = null;                  // D8: latest EKF output { T, b, Pbb, p, v, ... } (for display)
     this.last = null;
+    this.trace = null;               // read-only per-packet internals for the inspector panel (derived from frames only)
   }
 
   process(f) {
@@ -108,15 +109,21 @@ export class DetectorBank {
     // by its own variance keeps the larger altitude noise from swamping the horizontal axes.
     const dims = Math.min(3, f.pos.length, this.last.pos.length);
     let d2 = 0;
+    const tr = { t: f.t, n: this.n, dt, d2: { dpdt: [], vavg: [], r: [], sd: [] }, kf: null, d6: null, d8: null };
     for (let i = 0; i < dims; i++) {
-      const r = (f.pos[i] - this.last.pos[i]) / dt - ((f.vel[i] || 0) + (this.last.vel[i] || 0)) / 2;
-      d2 += r * r / (2 * this.sigP[i] ** 2 / (dt * dt) + this.sigV[i] ** 2 / 2);
+      const dpdt = (f.pos[i] - this.last.pos[i]) / dt, vavg = ((f.vel[i] || 0) + (this.last.vel[i] || 0)) / 2;
+      const r = dpdt - vavg, v = 2 * this.sigP[i] ** 2 / (dt * dt) + this.sigV[i] ** 2 / 2;
+      d2 += r * r / v;
+      tr.d2.dpdt.push(dpdt); tr.d2.vavg.push(vavg); tr.d2.r.push(r); tr.d2.sd.push(Math.sqrt(v));
     }
     s.D2 = d2;
 
     // Kalman filter: predict, compare the new packet with the prediction, then correct.
     this.kf.predict(dt);
     const inn = this.kf.innov(f.pos);
+    const kd = this.kf.dims;
+    tr.kf = { z: f.pos.slice(0, kd), pred: this.kf.pos(), predSig: this.kf.sigPos(), nu: inn.nu, S: inn.S, eps: inn.eps, dof: inn.dof,
+              K: inn.S.map((S, i) => this.kf.P[i][0] / S), Kv: inn.S.map((S, i) => this.kf.P[i][1] / S), post: null, postSig: null };
     s.D3 = inn.eps;                                   // NIS, χ²(3) when honest
     this.win.push(inn.eps);
     if (this.win.length > CFG.det.W) this.win.shift();
@@ -125,13 +132,18 @@ export class DetectorBank {
     s.D4 = w;                                         // χ²(3W) when honest
     s.D5 = cusumStep(this.c5, inn.eps, inn.dof, this.h.D5 ?? Infinity);
     this.kf.update(inn);
+    tr.kf.post = this.kf.pos(); tr.kf.postSig = this.kf.sigPos();
+    tr.win = this.win.length; tr.g5 = this.c5.g;
 
-    if (this.useD6) s.D6 = this.bearingGLR(f);
+    if (this.useD6) { s.D6 = this.bearingGLR(f); tr.d6 = { u: this.lastU, n: this.hist.length }; }
     if (this.ekf) {
       this.d8 = this.ekf.step(f);
       // The offset estimate needs some bearing geometry before its size means anything; until then D8 reads 0.
       s.D8 = this.d8 && f.t - this.t0 >= CFG.det.d8Warmup ? this.d8.T : 0;
+      if (this.d8) tr.d8 = { T: this.d8.T, b: this.d8.b.slice(), Pbb: this.d8.Pbb, p: this.d8.p.slice(), nisPos: this.d8.nisPos, nisBrg: this.d8.nisBrg,
+                             nBrg: this.d8.nBrg, warm: f.t - this.t0 < CFG.det.d8Warmup };
     }
+    this.trace = tr;
 
     this.last = f;
     if (this.n <= CFG.det.warmup) { this.win.length = 0; this.c5.g = 0; this.c5.al = false; this.hist.length = 0; return null; }
@@ -165,6 +177,7 @@ export class DetectorBank {
         u[b.rid + ':el'] = wrap(b.phi - Math.atan2(dz, Math.hypot(dx, dy))) / Math.sqrt(v);
       }
     }
+    this.lastU = u;
     const H = this.hist;
     H.push({ t: f.t, u });
     while (H.length > 1 && f.t - H[0].t >= CFG.det.glrWin) H.shift();

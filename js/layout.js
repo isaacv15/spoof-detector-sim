@@ -21,7 +21,7 @@ const KEY = 'sdb.layout.v2';             // last arrangement (v2: adds the conso
 const CUSTOM = 'sdb.layout.custom.v2';   // the user's saved preset
 const CUSTOM_V1 = 'sdb.layout.custom.v1';
 
-const PANEL_IDS = ['race', 'console', 'bench', 'log', 'notes'];
+const PANEL_IDS = ['race', 'console', 'bench', 'log', 'notes', 'inspect'];
 const HOME = 'console';                  // the panel that returns to the views area instead of parking
 
 // lw / rw = dock widths as % of the stage width.

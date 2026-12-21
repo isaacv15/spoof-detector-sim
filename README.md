@@ -121,10 +121,10 @@ A smart attacker also reports `v_true + ḃ` so the packet stays consistent with
 
 | ID | Statistic | Why it works / fails |
 |---|---|---|
-| D2 | `Σ_axes ((Δp/Δt − v_reported)/σ)²` (χ², 3 dof) | Catches spoofs that forget to fake velocity. |
+| D2 | `Σ_axes ((Δp/Δt − v̄_reported)/σ_axis)²`, v̄ = average of the two packets' velocities (χ², 3 dof) | Catches spoofs that forget to fake velocity. |
 | D3 | `ε = νᵀS⁻¹ν` from a 3-D Kalman filter (χ², 3 dof, σa = 20 m/s²) | Instant, but a big σa lets slow steps pass as manoeuvres. |
 | D4 | `Σ ε` over 5 packets | Steadier, slower. |
-| D5 | CUSUM `g = clip(g + ε − 3 − k, 0, cap·h)`, reset after each alarm | Builds up evidence for small persistent errors. |
+| D5 | CUSUM `g = clip(g + ε − dof − k, 0, 2·h)` (dof 3, k = 2), reset after each alarm | Builds up evidence for small persistent errors. |
 | D6 | Ramp GLR on raw azimuth + elevation residuals | The bearing comes from the real emitter, so a drift makes the residual grow linearly. |
 | D8 | Bias EKF, state `[p, v, b]` (azimuth + elevation updates), `T = b̂ᵀ P_bb⁻¹ b̂` | Estimates the broadcast offset directly from position + bearings. |
 | D7 | `max(D3/h3, D8/h8)` | Fusion, calibrated as one detector. |

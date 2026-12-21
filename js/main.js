@@ -15,6 +15,7 @@ import { runBench, BENCH_TYPES } from './benchmark.js';
 import { View, drawPilot, drawConsole } from './render.js';
 import { initLayout } from './layout.js';
 import { perf } from './perf.js';
+import { Inspector } from './inspector.js';
 
 const $ = id => document.getElementById(id);
 // DOM writes only when the value changes: setting the same text still replaces the text node and makes
@@ -175,6 +176,7 @@ function onPacket() {
   if (S.bank.kf.ready) { S.est.push(S.bank.kf.pos()); if (S.est.length > 80) S.est.shift(); }
   if (!s) { boardDirty = true; return; }
   S.stats = s;
+  insp.packet(S.bank.trace, s, h);
 
   const spoofOn = !!(a && ATTACKS[a.type].spoof);
   for (const d of DETECTORS) {
@@ -412,6 +414,7 @@ function loop(now) {
   if (S.hudAcc > 0.1) { S.hudAcc = 0; updateHud(st); }
   if (boardDirty) { boardDirty = false; updateBoard(); }
   updateChips();
+  insp.update(now, S.bank);
   S.recAcc = (S.recAcc || 0) + dt;
   if (S.recAcc > 1) {                                      // once a second: trajs() copies the samples
     S.recAcc = 0;
@@ -521,6 +524,7 @@ initLayout($);
 $('quality').value = quality;
 $('quality').addEventListener('change', e => setQuality(e.target.value));
 document.querySelector('.cv.fpv').classList.toggle('q-low', quality === 'low');
+const insp = new Inspector($('inspect'));
 buildBoard();
 pickAttack(opts.attack);
 calibrate('auto');
@@ -529,7 +533,7 @@ log('Calibrated. W climbs, arrows move, M switches to FPV mode.');
 // Test hook for tests/mainflow.html: live state plus the actions that page drives (advance replaces the
 // frame loop there, seed makes a run repeatable). The app itself never uses it.
 window.__sdb = {
-  S, rec, opts, advance, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts, setMode,
+  S, rec, opts, insp, advance, respawn, toggleSpoof, pickAttack, resetTrack, calibrate, detOpts, setMode,
   get h() { return h; }, get hm() { return hm; }, get honestCol() { return honestCol; }, seed: s => { rng = makeRng(s); }
 };
 requestAnimationFrame(loop);

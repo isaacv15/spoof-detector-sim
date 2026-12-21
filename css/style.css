@@ -202,3 +202,17 @@ td.best{color:var(--tag);font-weight:600}
 .ph b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:60px}
 .ph .vr{flex:0 1 auto;min-width:0;gap:8px}
 .ph .vr .chip{overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- detector inspector panel (js/inspector.js) ---------- */
+.ins-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ins-why{margin:6px 0}
+.ins-tab{width:100%;border-collapse:collapse;font:12px "IBM Plex Mono",monospace}
+.ins-tab th{color:var(--mute);font-weight:500;text-align:left;padding:2px 4px;font-family:"IBM Plex Sans",sans-serif}
+.ins-tab td{padding:2px 4px;border-top:1px solid var(--line)}
+.ins-strip,.ins-k1,.ins-k2{width:100%;max-width:480px;height:auto;display:block;margin:4px 0;border:1px solid var(--line);border-radius:4px}
+.ins-kf{display:flex;gap:6px;flex-wrap:wrap}.ins-kf canvas{flex:1 1 180px;max-width:240px}
+.ins-h{font-size:13.5px;margin:10px 0 2px;font-weight:600}
+.ins-seg{display:flex;gap:6px;margin:10px 0 4px}
+.ins-seg button[aria-pressed=true]{background:var(--est);color:#0f1417}
+.ins-expl,.ins-expl2{white-space:pre-wrap;font-size:13px;color:#cfd7db}
+@media (max-width:1366px){.topbar{gap:8px}.tabs{gap:2px}.tab{padding:0 6px}.layout-ctl select{min-width:100px}}

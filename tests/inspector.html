@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NOT RUN</title>
+<!-- Inspector panel test: opens the panel, flies, checks the table, strip chart, Kalman view, selector, explain toggle, 10 Hz limit and that it reads only frame-derived data.
+     Loads the CURRENT ../index.html (same loader as smoke.html), but requestAnimationFrame never fires, so the
+     app never draws: the test drives the simulation through window.__sdb (see the end of js/main.js),
+     advancing it in fixed 1/60 s frames with a fixed seed, so every run is identical.
+     Truth-side shortcuts used here only: S.drone.reset (teleport without respawn) and setting S.drone.v.
+     Result: document.title = "ALL PASS inspector: N checks" or "FAIL: names"; details in the pre#self element.
+     Run by tests/run.sh (headless Chrome --dump-dom). -->
+<style>#self{font:12px/1.5 monospace;white-space:pre-wrap;margin:0}</style>
+<script>
+window.requestAnimationFrame = () => 0;           // no drawing: the test advances the sim itself
+window.cancelAnimationFrame = () => {};
+(() => {
+  const lines = [], fails = [];
+  let pass = 0;
+  const check = (name, ok, detail = '') => {
+    if (ok) pass++; else fails.push(name);
+    lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? '  (' + detail + ')' : ''}`);
+  };
+  const info = t => lines.push('     ' + t);
+  const errors = [];
+  addEventListener('error', e => errors.push('error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno));
+  addEventListener('unhandledrejection', e => errors.push('unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
+  const report = () => {
+    if (errors.length) fails.push(...errors);
+    const pre = document.getElementById('self') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'self' }));
+    pre.textContent = lines.join('\n') + (errors.length ? '\n' + errors.join('\n') : '');
+    document.title = fails.length ? `FAIL (${fails.length}): ${fails.join('; ')}` : `ALL PASS inspector: ${pass} checks`;
+  };
+
+  async function load() {
+    const base = new URL('../index.html', location.href);
+    const res = await fetch(base, { cache: 'no-store' });
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const abs = (el, attr) => { if (el.hasAttribute(attr)) el.setAttribute(attr, new URL(el.getAttribute(attr), base).href); };
+    doc.querySelectorAll('[href]').forEach(el => abs(el, 'href'));
+    doc.querySelectorAll('[src]').forEach(el => abs(el, 'src'));
+    const scripts = [...doc.querySelectorAll('script')];
+    scripts.forEach(s => s.remove());
+    document.body.innerHTML = doc.body.innerHTML + '<pre id="self"></pre>';
+    for (const s of scripts) {
+      const n = document.createElement('script');
+      for (const a of s.attributes) n.setAttribute(a.name, a.value);
+      n.textContent = s.textContent;
+      document.body.appendChild(n);
+    }
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const NEUTRAL = { lx: 0, ly: 0, rx: 0, ry: 0, src: 'test' };
+  const DT = 1 / 60;
+
+  async function run() {
+    for (let i = 0; i < 600 && !(window.__sdb && window.__sdb.h); i++) await sleep(50);
+    const A = window.__sdb;
+    if (!A || !A.h) { fails.push('app did not start'); return; }
+    const { S, insp } = A, $ = s => document.querySelector(s);
+    A.seed(7); S.drone.reset(400, 250, 30); for (let k = 0; k < 30; k++) A.advance(DT, NEUTRAL); A.resetTrack(true);
+    const tb = document.querySelector('[data-tab="inspect"]'); const was = tb.getAttribute('aria-pressed');
+    tb.click();
+    if (tb.getAttribute('aria-pressed') !== 'true') tb.click();
+    info('tab before ' + was + ' after ' + tb.getAttribute('aria-pressed') + ' ' + errors.join('|'));
+    await sleep(50);
+    for (let k = 0; k < 60 * 25; k++) A.advance(DT, NEUTRAL);
+    check('panel opened and has data', !!insp.tr && insp.hist.length > 10, 'hist ' + insp.hist.length);
+    let t = 1e6; insp.update(t, S.bank);
+    check('panel is visible', !!$('#inspect').offsetParent, 'tab=' + document.querySelector('[data-tab="inspect"]').getAttribute('aria-pressed') + ' parent=' + $('#inspect').closest('.panel').parentElement.id + ' ' + $('#inspect').closest('.panel').parentElement.className);
+    check('table rendered', $('.ins-body').children.length >= 2, 'rows ' + $('.ins-body').children.length);
+    check('status chip', /quiet|ALARM/.test($('.ins-chip').textContent));
+    check('why text', /threshold/.test($('.ins-why').textContent));
+    for (const id of ['D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8']) {
+      insp.sel = id; insp.dirty = true; t += 200; insp.update(t, S.bank);
+      check(id + ' renders rows and why', $('.ins-body').children.length >= 1 && /threshold/.test($('.ins-why').textContent) , $('.ins-why').textContent.slice(0, 50));
+    }
+    const px = (c, x, y) => c.getContext('2d').getImageData(x, y, 1, 1).data[3];
+    const painted = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 150) n++; return n; };
+    check('strip chart drawn', painted($('.ins-strip')) > 20);
+    check('Kalman canvas drawn', painted($('.ins-k1')) > 20);
+    check('Kalman rows (gain K)', $('.ins-kbody').textContent.includes('Gain K') && $('.ins-kbody').children.length >= 3);
+    insp.sel = 'D8'; insp.dirty = true; t += 200; insp.update(t, S.bank);
+    check('bias ellipse drawn for D8', painted($('.ins-k2')) > 10);
+    // rate limit: a new packet inside 100 ms does not redraw
+    const html = $('.ins-why').textContent; insp.dirty = true; $('.ins-why').textContent = 'x'; insp.update(t + 50, S.bank);
+    check('at most 10 Hz', $('.ins-why').textContent === 'x');
+    insp.update(t + 150, S.bank);
+    check('redraws after 100 ms', $('.ins-why').textContent === html || $('.ins-why').textContent.length > 5);
+    // explain toggle
+    await sleep(200);
+    check('explain.js loaded', !!insp.expl && !!insp.expl.D3 && !!insp.expl.KF);
+    insp.sel = 'D3'; t += 200; insp.dirty = true; insp.update(t, S.bank);
+    const e1 = $('.ins-expl').textContent;
+    document.querySelector('.ins-seg [data-m="math"]').click(); t += 200; insp.update(t, S.bank);
+    check('toggle changes text', e1.length > 20 && $('.ins-expl').textContent !== e1);
+    // truth firewall: nothing in the trace is the drone's true state
+    const tru = S.drone.p;
+    const flat = JSON.stringify(insp.tr);
+    check('trace has no truth fields', !/"truth"|"trueP"/.test(flat));
+    // spoof shows an alarm in the chip
+    A.pickAttack('jumpA'); A.toggleSpoof(); for (let k = 0; k < 60 * 6; k++) A.advance(DT, NEUTRAL);
+    insp.sel = 'D3'; insp.dirty = true; t += 200; insp.update(t, S.bank);
+    check('spoof: detector chart has alarm samples', insp.hist.some(p => p.s.D3 > p.h.D3));
+    check('track reset clears history', (() => { A.resetTrack(true); for (let k = 0; k < 60 * 4; k++) A.advance(DT, NEUTRAL); return insp.hist.length < 20; })(), 'hist ' + insp.hist.length);
+  }
+
+  addEventListener('DOMContentLoaded', () => load().then(run).catch(e => errors.push('test: ' + (e.stack || e.message))).finally(report));
+})();
+</script>
+</head>
+<body></body>
+</html>

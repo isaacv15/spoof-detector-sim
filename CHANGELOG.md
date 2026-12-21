@@ -127,3 +127,6 @@ Committed as a checkpoint on request while agents were still working; the unit t
 - Elevation angle per receiver (js/broadcast.js, receiver height z = 8 m): D6 ramp test runs on azimuth and elevation, D8 gets elevation updates, and BiasEKF bearing noise is inflated within 150 m of a receiver (honest NEES there 3.9 -> 0.77).
 - Bench changed: the extra elevation noise draws shifted every later draw, so D2-D5 cells moved by noise only; D6 thresholds 17 -> 21 (more channels); drift still caught 100% by D6/D7/D8 in ~7-8.5 s. Elevation helps only slightly for horizontal spoofs.
 - unit-calibrate C5 now fails only when a rate's 95% CI lies wholly outside [0.3, 2.5]x target. Beginner D6 held-out false alarms run ~2.4 per 10 min (target 1): open, see HANDOFF.
+
+## 16. Detector inspector (2026-12-21), v16
+- js/inspector.js + "Inspect" tab: pick D2-D8, see inputs, expected value, residual, why it is or isn't alarming, strip chart vs threshold, and a Kalman view (prediction, innovation, K, update, 2-sigma ellipses; BiasEKF offset ellipse for D8). Fed only by read-only bank.trace (frame-derived). js/explain.js holds "Explain like I'm 5" and "The math" text for D2-D8 and the KF. tests/inspector.html (23 checks). README D2/D5 rows corrected to match the code. Bench unchanged; 20/20 tests.
