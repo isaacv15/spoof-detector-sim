@@ -1,3 +1,5 @@
+> **Paused 2026-12-21 (usage limit).** Progress and resume point: `HANDOFF.md` (repo root). Resume: "Read HANDOFF.md and continue the loop."
+
 # Design notes (handoff from the planning chat)
 
 These are the decisions and reasoning behind the project, so any new session (or you, later) starts

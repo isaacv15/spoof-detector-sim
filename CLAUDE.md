@@ -30,3 +30,14 @@ It ties the owner's C-UAS internship experience (described only at résumé leve
 ## v2 ideas
 Delay vs false-alarm curves per detector; EKF fusing bearings into the state; IMM filter for hard maneuvers;
 decoy-emitter scenario (b); Python port for offline plots.
+
+## Agent workflow (permanent, set 2026-12-21)
+- **State files:** `HANDOFF.md` is the active resume state (max 60 lines, always overwritten, never appended): goal, open bugs with file:line, next 3 tasks, test command.
+  `ARCHIVE_LOG.md` is history. Append one line only when a task is completely finished. Never read it during normal work or resume.
+  Resume with: "Read HANDOFF.md and continue the loop."
+- **Subagents:** at most 3 running at once. Always set the model explicitly: `sonnet` for coding, `haiku` for file searches, test runs and log updates. Never let a subagent inherit Opus.
+  Subagents never read HANDOFF.md or ARCHIVE_LOG.md. Each gets a self-contained prompt of about 3 sentences naming the exact files it may touch.
+  Subagents never commit or push; only the orchestrator commits, after the tests pass.
+- **Test output:** always quiet, e.g. `sh tests/run.sh 2>&1 | tail -n 30`. Passing output must not flood the context.
+- **2-strike circuit breaker:** if a test or fix fails twice in a row on the same bug, stop, write the exact blocker in HANDOFF.md, and wait for the human.
+- **Attribution:** no AI watermarks, co-author lines or contributor credits. Commits use the repo's local identity (isaacv15).
