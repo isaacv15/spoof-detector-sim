@@ -1,59 +1,65 @@
-# Test infrastructure: status at pause (2026-12-20)
+# Test infrastructure: final state (2026-12-20)
 
-Role: build `npm test` / `sh tests/run.sh` (jsc + headless Chrome). Ports 8110–8112. Nothing committed.
+Status: **done. The full suite passes on the current tree** (14/14 tests, 132 s wall time, exit 0, JS engine jsc). Nothing committed by me.
 
-## Done (on disk)
-- `tools/headless-bench.mjs`: now runs under Node, the JSC shell and Deno. It detects the environment (no hard `process`/`console.log`),
-  prints thresholds with `JSON.stringify` in every engine, and keeps the default of 60 trials.
-  Verified under jsc: `jsc -m tools/headless-bench.mjs -- 30` matches `dev/bench-after.txt` exactly (0.2 s).
-- `tests/lib/harness.mjs`: `check/info/finish`, `out`, `argv`, `readText`, `now`. It works in node/jsc/Deno.
-  `finish()` throws on failure, so the exit code is non-zero in both engines (jsc exits with 3) and it prints `ALL PASS <suite>` on success.
-- `tests/unit-quad.mjs`: 22 checks ported from `dev/quad-test.mjs` (printed values became assertions with tolerances), plus
-  checks for wall and ceiling containment and for reset. **ALL PASS under jsc, 0.35 s.**
-- `tests/unit-kalman.mjs`: 10 checks. They cover straight-line convergence and bias, actual error ≤ claimed σ, positive-definite P,
-  steady-state Riccati, and low-process-noise convergence. NIS has mean 2 ±0.3 and 5 % above 5.991 when the truth follows the
-  filter's own model (white acceleration σa = 4), including 5 % dropped packets. A 30 m jump gives NIS ≫ 13.8. **ALL PASS, 0.11 s.**
-  Note: on a straight line NIS averages about 1.45 (not 2) because Q assumes 4 m/s² manoeuvres. The test prints this as info. It is not a bug.
-- `tests/firewall.mjs`: recursively parses static, export-from, bare and dynamic imports and fails on computed `import()`.
-  F0 checks the checker itself (it must flag `js/benchmark.js` for reaching the truth side). F1 checks that detectors.js and kalman.js
-  reach no truth module. **ALL PASS.** Run with `jsc -m tests/firewall.mjs -- "<project root>"`. jsc has no `import.meta.url`,
-  so the root is passed as an argument (defaults to `.`).
-- `tests/sticks.html`: port of the `dev/sticks-test.html` #selftest with 21 checks. Expected values are now computed from `STICK`
-  constants, and new checks cover acro keyAcroScale, reset and the pad size. Errors are captured, and the title starts at `NOT RUN`.
-  **ALL PASS in headless Chrome** (`--virtual-time-budget=2000 --dump-dom`, title `ALL PASS (21 checks)`).
-- `tests/baseline/`: the directory exists but is EMPTY. `bench-30.txt` has not been written yet.
+## How to run
+- `npm test` (Node) or `sh tests/run.sh` (no Node: macOS JavaScriptCore + headless Chrome).
+- `sh tests/run.sh --update-baseline` regenerates `tests/baseline/bench-30.txt`. Use it only when detection changes on purpose, and record why.
+- `sh tests/run.sh --no-browser` runs the JS tests only and marks the page tests SKIP.
+- Env overrides: `JS_ENGINE=node|jsc`, `CHROME=…`, `TEST_PORT=…`. Details are in `tests/README.md`.
 
-## Not done yet
-1. `tests/baseline/bench-30.txt`: generate it with
-   `jsc -m tools/headless-bench.mjs -- 30 > tests/baseline/bench-30.txt` (this currently equals `dev/bench-after.txt`).
-2. `tests/fpv-e2e.html`: port `dev/fpv-e2e.html` #selftest (B1–B6, A1–A3). It should run unconditionally, start with the title `NOT RUN`,
-   capture errors, drop the rAF loop and Google Fonts, and set the title to `ALL PASS (n)` or `FAIL: …`.
-3. `tests/smoke.html`: the copy-loader page. Plan:
-   - Install capture for `error` (capture phase, which also catches resource 404s), `unhandledrejection` and wrapped `console.error`.
-   - Override `requestAnimationFrame` with a timer. Use a 50–100 ms interval from `?frame=` to keep SwiftShader cost low.
-   - `fetch('../index.html')`, then DOMParser. Resolve every `href`/`src` against `../index.html`, copy the stylesheets
-     (skip Google Fonts) and the body, and re-create the script elements so they execute.
-   - After 3 s, set the title to `SMOKE PASS frames=N gl=…` or `SMOKE FAIL: …`. Also check that `#calinfo` is non-empty and that frames > 10.
-4. `tests/run.sh`:
-   - `cd` to the root and pick a free port: 8111, then 8110, then 8112, then an OS-chosen port via python.
-   - Run `python3 -m http.server --bind 127.0.0.1` with a `trap` that kills it by PID.
-   - Choose the engine: `$JS_ENGINE`, otherwise node, otherwise jsc. Run jsc as `jsc -m file -- args`.
-   - Find Chrome from `$CHROME`, the macOS app path, google-chrome or chromium. Give each run a fresh `mktemp -d` profile and delete it afterwards.
-   - Wrap every Chrome run in a watchdog (macOS has no `timeout`). Pass `--virtual-time-budget` of at least 1000. **Never pass 0: it hangs Chrome.**
-   - Take millisecond timings from `python3 -c time.time()`. Write per-test logs to a temp dir and print the log on failure.
-   - Print a PASS/FAIL summary table with the total time, and exit non-zero on any failure.
-   - Bench step: diff `-u` the baseline against the actual output. `--update-baseline` rewrites the file.
-   - Run the page tests in parallel if possible: Chrome startup alone takes about 8–9 s per run on this Mac while other agents' Chrome instances are running.
-5. `package.json`: add `"test": "sh tests/run.sh"` and keep `"start"`.
-6. Optional: `tests/README.md` (how to run, how to update the baseline).
-7. Run the full suite, record the timing for each test and in total, and report back.
+## Files (owned by tests agent)
+- `tests/run.sh`: the runner, in this order:
+  - Engine detection: `$JS_ENGINE`, otherwise node, otherwise jsc.
+  - Bench diff against the baseline.
+  - Every `tests/unit-*.mjs`, auto-discovered, so tests added by other agents run without editing run.sh.
+  - The firewall test.
+  - Its own `python3 -m http.server` on a free port (8111, then 8110, then 8112, then an OS-chosen port).
+  - The 4 page tests in parallel in headless Chrome (SwiftShader). Each has a fresh profile and a watchdog.
+  - A summary with per-test timings, after which it kills the server and removes the temp dir. Exits non-zero on any failure.
+- `tests/lib/harness.mjs`: check/info/finish plus env shims for node, jsc and Deno.
+- `tests/unit-quad.mjs` (22 checks), `tests/unit-kalman.mjs` (10), `tests/firewall.mjs` (6).
+- `tests/sticks.html` (21 checks), `tests/fpv-e2e.html` (9), `tests/smoke.html` (the copy-loader).
+- `tests/baseline/bench-30.txt` (generated with jsc), `tests/README.md`.
+- `tools/headless-bench.mjs` (runs under node/jsc/Deno) and `package.json` (`"test": "sh tests/run.sh"`, with `start` kept).
 
-## Verified numbers so far
-- jsc: bench at 30 trials 0.2 s, unit-quad 0.35 s, unit-kalman 0.11 s, firewall under 0.1 s.
-- Headless Chrome: a trivial page takes about 8–9 s of wall time (mostly startup, with machine contention); `tests/sticks.html` takes 7.5 s.
-- The dev server I started on 8111 has been stopped. No Chrome processes of mine are still running.
+## Final run (all PASS)
+| Test | Time | Note |
+|---|---|---|
+| bench-baseline | 0.8 s | 30 trials identical to baseline |
+| unit-attacks* | 0.5 s | 5 checks |
+| unit-autopilot3d* | 4.4 s | 38 checks |
+| unit-frames* | 0.7 s | 11 checks |
+| unit-kalman | 0.8 s | 10 checks |
+| unit-kf3d* | 10.9 s | 26 checks |
+| unit-quad-crash* | 0.6 s | 9 checks |
+| unit-quad | 2.1 s | 22 checks |
+| unit-sticks-mode* | 0.4 s | 9 checks |
+| firewall | 0.6 s | 4 checks in that run; now 6 (allow-list added afterwards, passes) |
+| sticks | 41.5 s | parallel; mostly Chrome start-up under load (about 10 s when the machine is idle) |
+| fpv-e2e | 40.7 s | parallel |
+| smoke-1440 | 71.5 s | 30 frames, WebGL, 0 errors, 0 warnings, viewport 1440×813 |
+| smoke-2560 | 101.9 s | 30 frames, WebGL, 0 errors, viewport 2560×1313 |
+| **Total** | **132 s** | page tests overlap; on an idle machine about 90 s |
+\* written by other agents; picked up by auto-discovery.
+
+## Design notes
+- Smoke page:
+  - Fetches the current `index.html` at run time, so it tolerates ongoing edits to index/main/fpv.css. It resolves the paths, copies the stylesheets and body, and re-creates the scripts.
+  - Skips external fonts.
+  - Drives rAF with a 100 ms timer (`?frame=`). The 3 s watch window (`?run=`) starts at the app's first frame, and the test fails if no frame arrives within 20 s (`?start=`).
+  - Stops rendering after it reports, so the rest of the virtual-time budget is cheap.
+  - Fails on window errors, failed resource loads, unhandled rejections, `console.error`, too few frames, or an empty `#calinfo`.
+- Firewall:
+  - Recursive import parse with a checker self-test (F0).
+  - F1 blacklist: flight, quad, autopilot3d, attacks, traj, broadcast, view3d.
+  - F2 allow-list: detectors, kalman and config only. Any new import into the detection side fails until it is reviewed.
+- Verified failure paths: a modified baseline prints a unified diff and exits 1; `--update-baseline` restores the file byte-identical. A failing check exits 3 under jsc. A smoke failure exits 1.
 
 ## Bugs / findings (symptom | repro | suspected cause | severity)
-- `dev/sticks-test.html` #selftest fails "acro W raises throttle ~1.2/s" (it gets −0.60 and expects −0.40) | open `dev/sticks-test.html#selftest` in headless Chrome | the test was not updated after TF-19 changed `STICK.thrRate` to 0.8 (js/sticks.js:16) | low (stale test, not a code bug; the tests/ port derives the value from STICK)
-- `--virtual-time-budget=0 --dump-dom` hangs headless Chrome indefinitely | run Chrome with budget 0 | Chrome behaviour | low (run.sh must use a watchdog and a budget ≥ 1000)
-- Risk: the bench baseline is engine-generated (jsc). V8 vs JSC `Math.log`/`cos`/`atan2` can differ in the last ulp and could flip a borderline alarm, giving a false diff under Node/CI | `npm test` on a machine with Node | js/rng.js:16 Box–Muller, plus trig in the detectors | low (untested: Node is not installed; if it happens, regenerate with `--update-baseline` under the CI engine or pin `JS_ENGINE`)
+- `dev/sticks-test.html` #selftest fails "acro W raises throttle ~1.2/s" (gets −0.60) | open `dev/sticks-test.html#selftest` | stale expectation after TF-19 set `STICK.thrRate` 0.8 (js/sticks.js:16) | low (tests/ port derives the value from STICK)
+- `dev/fpv-e2e.html` #selftest A2 fails: "W 0.6 s then release → climbs". 0.6 s at 0.8/s gives only about 24 % throttle against 22 % hover | open `dev/fpv-e2e.html#selftest` | same TF-19 retune (js/sticks.js:16) | low (tests/ port holds W for 0.8/thrRate s, i.e. 40 % throttle). Also a UX note: in acro on the keyboard, a 0.6 s tap of W barely lifts off.
+- Headless Chrome hangs forever with `--virtual-time-budget=0 --dump-dom` | run it | Chrome behaviour | low (run.sh always uses a budget ≥ 3000 and a watchdog)
+- Smoke run once saw 0 frames under heavy machine load (the 3 s window ran out before main.js executed) | parallel agents running Chrome | test timing, not app code | fixed in `tests/smoke.html` (window starts at first frame)
+- Risk: the baseline was generated under jsc. Under Node (V8), last-ulp differences in `Math.log`/`cos` could flip a borderline alarm | `npm test` with Node | js/rng.js Box–Muller and trig in the detectors | low, untested (no Node here). If it happens, run `--update-baseline` under that engine.
+- Headless `--window-size=W,H` gives viewport H−87 (1440×813, 2560×1313) | read `innerHeight` | headless window chrome | info (smoke reports the real size)

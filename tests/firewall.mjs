@@ -5,7 +5,10 @@ import { check, info, finish, argv, readText } from './lib/harness.mjs';
 
 const ROOT = (argv[0] || '.').replace(/\/+$/, '');
 const DETECTION_SIDE = ['js/detectors.js', 'js/kalman.js'];
-const TRUTH_SIDE = ['flight.js', 'quad.js', 'attacks.js', 'traj.js', 'broadcast.js', 'view3d.js'];
+const TRUTH_SIDE = ['flight.js', 'quad.js', 'autopilot3d.js', 'attacks.js', 'traj.js', 'broadcast.js', 'view3d.js'];
+// Allow-list: everything the detection side may load. A new import fails F2 until it is reviewed and added here,
+// so a future truth-side module can't slip through just because it isn't in TRUTH_SIDE yet.
+const ALLOWED = ['js/detectors.js', 'js/kalman.js', 'js/config.js'];
 
 // Resolve a relative specifier against the importing file (both relative to ROOT).
 function resolve(from, spec) {
@@ -71,6 +74,12 @@ for (const entry of DETECTION_SIDE) {
       ? [...bad.map(([, chain]) => chain.join(' -> ')), ...problems].join('; ')
       : `reaches only ${[...seen.keys()].join(', ')}`);
 }
-info(`truth side: ${TRUTH_SIDE.join(', ')}`);
+for (const entry of DETECTION_SIDE) {
+  const { seen } = await walk(entry);
+  const extra = [...seen.keys()].filter(f => !ALLOWED.includes(f));
+  check(`F2 ${entry} loads only allow-listed modules`, extra.length === 0,
+    extra.length ? `not reviewed: ${extra.map(f => seen.get(f).join(' -> ')).join('; ')}` : '');
+}
+info(`truth side: ${TRUTH_SIDE.join(', ')}; allowed: ${ALLOWED.join(', ')}`);
 
 finish('firewall');

@@ -73,8 +73,10 @@ else
   record FAIL bench-baseline "$t0" "benchmark crashed"
 fi
 
-# 2-4. Unit tests and firewall: pass = exit 0 and an "ALL PASS" line
-for t in unit-quad unit-kalman firewall; do
+# 2-4. Unit tests (every tests/unit-*.mjs, so new ones run automatically) and the firewall:
+#      pass = exit 0 and an "ALL PASS" line
+JS_TESTS=$(for f in tests/unit-*.mjs; do [ -f "$f" ] && basename "$f" .mjs; done)
+for t in $JS_TESTS firewall; do
   t0=$(ms)
   if runjs "tests/$t.mjs" "$ROOT" > "$TMP/$t.log" 2>&1 && grep -q '^ALL PASS' "$TMP/$t.log"; then
     record PASS "$t" "$t0" "$(grep '^ALL PASS' "$TMP/$t.log" | sed 's/^ALL PASS [^:]*: //')"
@@ -170,8 +172,7 @@ if [ "$BROWSER" = 1 ]; then
     fi
   fi
 else
-  t0=$(ms)
-  for n in $PAGES; do record SKIP "$n" "$t0" "--no-browser"; done
+  for n in $PAGES; do record SKIP "$n" "$(ms)" "--no-browser"; done
 fi
 
 # ---------- summary ----------

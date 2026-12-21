@@ -41,6 +41,7 @@ A new session resumes from this file: read it top to bottom, then continue the l
 - `dev/` is gitignored scratch space for test pages and screenshots.
 
 ## Tests that must pass before a commit
+**Run:** `npm test` or `sh tests/run.sh` (about 2 min; `--no-browser` about 17 s for the JS only; `--update-baseline` when detection changes on purpose, with the reason in the commit).
 - `npm test` (or `sh tests/run.sh` without Node): to be built in wave 1. Must include the detection benchmark at
   30 trials compared against a stored baseline, the stick unit checks, the keyboard → physics end-to-end checks,
   and a zero-console-error page load at 1440×900 and 2560×1400.
@@ -93,6 +94,7 @@ A new session resumes from this file: read it top to bottom, then continue the l
 ## Fixed
 | ID | What fixed it | Test that proves it |
 |---|---|---|
+| Tests | tests/run.sh: 14 tests (bench diff, 8 unit files, firewall allow-list, sticks, fpv-e2e, smoke 1440/2560). Note: dev/ self-tests are stale after TF-19; a short W tap in acro barely lifts off (feel issue, see TF-19). | `npm test` 14/14 |
 | WP-B | js/kalman.js: KF3D (per-axis CV, χ²(3)) and BiasEKF (D8: [p,v,b_xy], azimuth bearings on the true-position state, Joseph form, T=b̂ᵀP_bb⁻¹b̂). Honest T ≈ 1; a 30 m step and drift are caught (drift at T>13.8 10 s after onset); a 10 m step is weak (T 9–18). Caveat: overconfident within ~150 m of a receiver (NEES 3.3) → consider inflating the bearing noise. | tests/unit-kf3d.mjs (26, includes mutation checks) |
 | TF-21 | Perf (shipped in v10): js/perf.js overlay (F); view3d quality Low/Med/High (default Med: DPR cap plus pixel budget; Low has no AA, 12× faster in software rendering); ResizeObserver sizing (no forced layout); console redraws only on a packet; DOM writes only on change; grid cached. Before/after table: docs/loop-status/perf.md. Open: real-GPU numbers, batching static meshes, 'Standar' gamepad label clipped at 1440. | dev/perf/run.sh (manual); tests/smoke.html |
 | TF-35 | js/traj.js Recorder stores segments: cut() plus an automatic cut on a >5 m jump; traj() = longest segment, trajs(minSec) = all segments. Real-quad repro: D3/D5 14.6/13.8 with a respawn (was 818/1103). TODO WP-F: rec.cut() in respawn, pool collectHonest over rec.trajs(30), gate the bench on rec.longestSeconds, record whenever airborne. | tests/unit-frames.mjs S1–S6 |

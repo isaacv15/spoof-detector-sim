@@ -105,3 +105,6 @@ Committed as a checkpoint on request while agents were still working; the unit t
 ## 12. 3-D filters (2026-12-20), v12
 - js/kalman.js: KF3D and BiasEKF (D8 filter) with tests/unit-kf3d.mjs (26 checks, including mutation checks). The old KF is unchanged; bench unchanged.
 - UI/input audit logged as TF-44..TF-63.
+
+## 13. Test runner (2026-12-20), v13
+- `npm test` / `sh tests/run.sh` (Node or JavaScriptCore, plus headless Chrome): bench baseline diff, every tests/unit-*.mjs, firewall (recursive imports plus an allow-list), sticks, fpv-e2e, and smoke tests at 1440 and 2560. Flags: --update-baseline, --no-browser. Last full run: 14/14 pass in 132 s.
