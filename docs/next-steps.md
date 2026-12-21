@@ -75,6 +75,19 @@ A new session resumes from this file: read it top to bottom, then continue the l
 | TF-36 | Pressing M mid-air (beginner→acro) sets throttle to 0 → crash from ≤6 m. | dev/phys-mode-switch.mjs | sticks.js:77 sets ly=−1. Med. |
 | TF-42 | Recorder sample-timing jitter (<2% effect on calibration). | dev/phys-recorder-jitter.mjs | main.js recorder. Low. |
 | TF-43 | Unused `Input` class in flight.js. | read | flight.js. Low (cleanup). |
+| TF-44 (UI-1) | Med. Space on a focused checkbox toggles the spoof, not the checkbox. | Tab to "Smart attacker", press Space | sticks.js:47,71; main.js:231. |
+| TF-45 (UI-2) | Med. One keyboard step on a slider/select blurs it; the next arrow flies the drone. | Focus a slider, press an arrow twice | main.js:392 delegated blur. |
+| TF-46 (UI-3) | Med. Ctrl/Cmd shortcuts are taken over (Cmd+R/C/A/S/F); on a Mac, Cmd+A can leave yaw stuck (no keyup). | Cmd+R | modifiers unchecked: sticks.js:64-71, main.js:230-239. |
+| TF-47 (UI-4) | Low. Holding Space scrolls the page on the narrow layout. | width < 900, hold Space | no preventDefault. |
+| TF-48 (UI-5) | Med. Narrow touch: a swipe starting on a canvas can't scroll the page. | touch, width < 900 | style.css:59 touch-action. |
+| TF-49 (UI-6) | Low. Clicking a stick pad leaves focus on a select. | click a select, then a pad | sticks.js pointer handler. |
+| TF-50 (UI-7) | Low. Acro left pad jumps the throttle to where the finger lands. | acro, touch the left pad | sticks.js pad absolute mapping. |
+| TF-51 (UI-8) | Med. The 4 range sliders have no accessible name (label binds to `<output>`). | accessibility tree | index.html:93-96. |
+| TF-52 (UI-9) | Low. No live region for spoof status. | screen reader | index.html. |
+| TF-53 (UI-10) | Low. Gamepad mapping isn't saved. | reload | main.js / sticks.js. |
+| TF-54 (UI-11) | Med. The pilot view header overflows and clips its buttons and chip below ~560 px. | 1280×720, non-Pilot presets | css/style.css .ph. |
+| TF-55 (UI-12) | Med. Default Pilot preset at 1280×720 hides D6/D7 behind an 89 px scroll (extends TF-12/TF-14). | 1280×720 | layout.js pilot preset / style.css. |
+| TF-56..63 (UI-13..20) | Low: dock splits ignore content; Analysis race table clipped; docked console title cut off; HUD overlaps on short views; key hint hidden ≤1280; first legend item has no swatch; attack text clamped to 2 lines; low contrast in the HUD/pads. | see docs/loop-status/audit-ui-input.md | various CSS. |
 | TF-34 | Stale dev test: dev/sticks-test.html expects thrRate 1.2 (now 0.8). Fixed in the tests/ port. | dev/sticks-test.html#selftest | Test not updated after TF-19. Low. |
 
 ## Fixed
