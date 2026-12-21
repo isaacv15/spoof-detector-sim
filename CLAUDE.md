@@ -31,13 +31,14 @@ It ties the owner's C-UAS internship experience (described only at résumé leve
 Delay vs false-alarm curves per detector; EKF fusing bearings into the state; IMM filter for hard maneuvers;
 decoy-emitter scenario (b); Python port for offline plots.
 
-## Agent workflow (permanent, set 2026-12-21)
-- **State files:** `HANDOFF.md` is the active resume state (max 60 lines, always overwritten, never appended): goal, open bugs with file:line, next 3 tasks, test command.
-  `ARCHIVE_LOG.md` is history. Append one line only when a task is completely finished. Never read it during normal work or resume.
-  Resume with: "Read HANDOFF.md and continue the loop."
-- **Subagents:** at most 3 running at once. Always set the model explicitly: `sonnet` for coding, `haiku` for file searches, test runs and log updates. Never let a subagent inherit Opus.
-  Subagents never read HANDOFF.md or ARCHIVE_LOG.md. Each gets a self-contained prompt of about 3 sentences naming the exact files it may touch.
-  Subagents never commit or push; only the orchestrator commits, after the tests pass.
-- **Test output:** always quiet, e.g. `sh tests/run.sh 2>&1 | tail -n 30`. Passing output must not flood the context.
-- **2-strike circuit breaker:** if a test or fix fails twice in a row on the same bug, stop, write the exact blocker in HANDOFF.md, and wait for the human.
-- **Attribution:** no AI watermarks, co-author lines or contributor credits. Commits use the repo's local identity (isaacv15).
+## Agent workflow (permanent; the main session runs on Sonnet)
+- Agents live in `.claude/agents/` (architect = Opus, everything else Sonnet; `.claude/settings.json` sets the subagent model). At most 3 worker agents plus 1 architect at once. Never let a subagent inherit the main model. Heavy design goes to the architect, who writes docs/DECISIONS.md and no code.
+- Subagents never read HANDOFF.md, ARCHIVE_LOG.md, docs/PROJECT_STORY.md or docs/study-guide.md. Prompt = at most 3 sentences: task, exact file paths, output format (architect may get a short paragraph). Subagents never commit.
+- Only the orchestrator reads HANDOFF.md, commits and pushes. After each finished task: overwrite HANDOFF.md (max 60 lines, first line "Current phase: N"), append one line to ARCHIVE_LOG.md, one line to CHANGELOG.md, commit, push. Resume: "Read HANDOFF.md and continue."
+- QA gate before every commit: `npm test 2>&1 | tail -n 30` passes (quiet: failures plus one PASS/FAIL line; VERBOSE=1 for detail) and the page loads with zero console errors at 1440x900.
+- Commit messages: incrementing versions continuing from CHANGELOG.md, e.g. "v15: ... (TF-xx)".
+- 2-strike rule: if a fix fails twice on the same bug, mark it BLOCKED in HANDOFF.md with the exact blocker and move on; design problems go to the architect once. Stop and wait for the human only when every remaining task is blocked.
+- Read files once; use searcher to locate code instead of reading whole files.
+- Attribution: no AI watermarks, co-author lines or contributor credits, ever. Commits use the repo's local identity (isaacv15). No secrets, no force push, no `git reset --hard`.
+- Assets: only openly licensed (CC0 preferred: Kenney, Poly Haven, Quaternius; never from commercial FPV sims or games), each logged in ASSETS.md.
+- Explanations must match the code; change both in the same commit.

@@ -3,6 +3,7 @@
 #   sh tests/run.sh                    run everything
 #   sh tests/run.sh --update-baseline  regenerate tests/baseline/bench-30.txt (only when results change on purpose)
 #   sh tests/run.sh --no-browser       JS tests only (page tests reported as SKIP)
+# Quiet by default: only failures plus one summary line (PASS n/n or FAIL k/n: names). VERBOSE=1 prints every test.
 # Env overrides: JS_ENGINE=node|jsc, CHROME=/path/to/chrome, TEST_PORT=8111
 # Needs: python3 (static server, timings), node or macOS JavaScriptCore, Google Chrome/Chromium.
 set -u
@@ -35,7 +36,7 @@ FAILS=0
 record() {   # record <PASS|FAIL|SKIP> <name> <start ms> [note]
   t=$(python3 -c "print('%.1f' % (($(ms) - $3) / 1000))")
   printf '%-5s %-16s %6s s  %s\n' "$1" "$2" "$t" "${4:-}" >> "$SUMMARY"
-  printf '%-5s %-16s %6s s  %s\n' "$1" "$2" "$t" "${4:-}"
+  [ "$1" = FAIL ] || [ -n "${VERBOSE:-}" ] && printf '%-5s %-16s %6s s  %s\n' "$1" "$2" "$t" "${4:-}"
   [ "$1" = FAIL ] && FAILS=$((FAILS + 1))
   return 0
 }
@@ -52,7 +53,7 @@ runjs() {   # runjs file [args...]
   f=$1; shift
   if [ "$ENGINE" = node ]; then node "$f" "$@"; else "$JSC" -m "$f" -- "$@"; fi
 }
-echo "JS engine: $ENGINE"
+[ -n "${VERBOSE:-}" ] && echo "JS engine: $ENGINE"
 
 # ---------- JS tests ----------
 # 1. Detection benchmark vs stored baseline
@@ -180,10 +181,14 @@ fi
 
 # ---------- summary ----------
 TOTAL=$(python3 -c "print('%.1f' % (($(ms) - $T_ALL) / 1000))")
-echo
-echo "================ summary ================"
-cat "$SUMMARY"
 NP=$(grep -c '^PASS' "$SUMMARY"); NF=$(grep -c '^FAIL' "$SUMMARY"); NS=$(grep -c '^SKIP' "$SUMMARY")
-echo "-----------------------------------------"
-echo "$NP passed, $NF failed, $NS skipped in $TOTAL s (page tests run in parallel; times overlap)"
+NT=$((NP + NF + NS))
+if [ -n "${VERBOSE:-}" ]; then
+  echo; echo "================ summary ================"; cat "$SUMMARY"
+fi
+if [ "$NF" -eq 0 ] && [ "$FAILS" -eq 0 ]; then
+  echo "PASS $NP/$NT${NS:+ ($NS skipped)}" | sed 's/ (0 skipped)//'
+else
+  echo "FAIL $NF/$NT: $(grep '^FAIL' "$SUMMARY" | awk '{print $2}' | tr '\n' ' ')"
+fi
 [ "$FAILS" -eq 0 ] && [ "$NF" -eq 0 ]

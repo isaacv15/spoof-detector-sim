@@ -1,8 +1,7 @@
-# Next steps
+# Study guide
 
-Active state: `HANDOFF.md`. History: `ARCHIVE_LOG.md`. Version log: `CHANGELOG.md`.
+Moved unchanged from the old next-steps.md. Not read during the loop.
 
-## Study guide
 # Next steps: checking and extending the sim
 
 These are the possible next pieces of work on the sim's logic, in a sensible order. Each section says

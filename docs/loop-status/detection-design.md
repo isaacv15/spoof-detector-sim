@@ -142,7 +142,7 @@ Acceptance for the whole wave: `headless-bench` reproduces the pattern of the E4
 - Renumber D2–D8 → D1–D7 cosmetically after all WPs merge? Keep IDs stable until then.
 
 ## Next steps
-1. Coordinator: paste "Decisions" + "Motion model" + "D8 spec" under "## Detection design decisions" in next-steps.md.
+1. Coordinator: (historical) paste "Decisions" + "Motion model" + "D8 spec" under "## Detection design decisions" in next-steps.md.
 2. Launch WPs A, B, D in parallel; then C; then E; then F. The dev reference code is in `dev/dr/`.
 3. After WP E: rerun E4-equivalent with episode calibration and ≥ 2 × 60 min of calibration flight. Store it as the
    new benchmark baseline.

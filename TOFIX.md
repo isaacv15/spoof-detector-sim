@@ -1,3 +1,3 @@
 # To fix
 
-The bug log moved to [docs/next-steps.md](docs/next-steps.md) (sections "Open bugs" and "Fixed"), which is now the single source of truth.
+The bug log moved to [HANDOFF.md](HANDOFF.md) (open bugs) and [ARCHIVE_LOG.md](ARCHIVE_LOG.md) (fixed).

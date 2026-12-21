@@ -120,3 +120,6 @@ Committed as a checkpoint on request while agents were still working; the unit t
 - Input (js/sticks.js, js/main.js): Space on a checkbox no longer toggles the spoof (TF-44); sliders keep focus (TF-45); Cmd/Ctrl/Alt shortcuts pass through (TF-46); held Space doesn't scroll (TF-47); the gamepad mapping is saved (TF-53).
 - Layout (css, index.html, js/layout.js): every detector row visible at 1280×720 in Pilot; header fits down to 300 px; slider accessible names, live region, canvas roles; touch scrolling on narrow screens.
 - New tests: unit-detectors (25), unit-calibrate (9), mainflow (23), input-keys (14), ui-layout (93). Full run 19/19 pass. README and CLAUDE.md detector descriptions updated.
+
+## 15. Workflow refactor 2, assets and story (2026-12-21), v15 (in progress)
+- .claude/agents (architect on Opus, others Sonnet), quiet npm test, docs/study-guide.md, DECISIONS.md, IDEAS.md, ASSETS.md, docs/PROJECT_STORY.md; CLAUDE.md workflow rules rewritten.

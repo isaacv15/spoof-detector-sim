@@ -1,3 +1,4 @@
+Current phase: 2 (detection redesign wiring; phase 1 perf/graphics partly done)
 # HANDOFF (active state: overwrite, never append, max 60 lines)
 Updated 2026-12-21. Last push: 2f31aaa (tag v14). Next version: v15.
 
@@ -25,9 +26,9 @@ Current phase: wire per-mode calibration into main.js, elevation angles, docs; t
 - Phase 4: delay-vs-FA curves, replay/share, tutorial, mobile touch, results page, presets, sound cues
 
 ## Next 3 tasks
-1. Sonnet agent: main.js wiring of per-mode thresholds (main.js, tests/mainflow.html).
-2. Sonnet agent: elevation angles + BiasEKF noise inflation (broadcast.js, kalman.js, detectors.js, their unit tests; regenerate baseline and explain the diff).
-3. Sonnet agent: ASSETS.md + docs/PROJECT_STORY.md.
+1. (running) Sonnet agent: main.js wiring of per-mode thresholds (main.js, tests/mainflow.html).
+2. (running) Sonnet agent: elevation angles + BiasEKF noise inflation (broadcast.js, kalman.js, detectors.js, their unit tests; regenerate baseline and explain the diff).
+3. (done, uncommitted) ASSETS.md + docs/PROJECT_STORY.md. Workflow refactor 2 done (agents, quiet tests, study-guide.md); then phase 1 graphics via builder, phase 3.
 Then QA gate, commit v15, push.
 
 ## Test command
