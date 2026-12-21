@@ -9,6 +9,7 @@ A new session resumes from this file: read it top to bottom, then continue the l
 - **Priority order:** (1) open bugs; (2) lag/frame rate (step 2); (3) detection redesign (step 3); (4) ideas backlog (step 5).
 - **In progress:** wave 1 started 2026-12-20: test infrastructure (`npm test`), perf overlay + profiling,
   5 read-only auditors (physics, detection, rendering/perf, UI/layout, input), detection design review.
+  **BLOCKED (user action):** .github/workflows/pages.yml (hosting for each version) is written but NOT pushed: the PAT lacks the `workflow` scope. The user must either add the scope to the token or paste the file in the GitHub web UI, then set Pages source = GitHub Actions. Until then keep .github/, plus the README 'Older versions' and CHANGELOG §11 edits, uncommitted; never `git add -A`.
   **STATE 2026-12-20 ~23:30:** pushed v6 058744f, v7 9fc5338, v8 7cbd9ba. Running: tests agent (run.sh/smoke/e2e), perf agent (owns main.js/index.html/fpv.css/view3d.js/render.js/perf.js; uncommitted), UI auditor, WP-A (broadcast.js, traj.js), WP-B (kalman.js KF3D/BiasEKF), WP-D (js/autopilot3d.js). Next: WP-C detectors → WP-E calibrate/benchmark → WP-F main.js (TF-23, TF-35, TF-32) after perf is committed.
   **RESUMED 2026-12-20 22:30:** all 6 agents resumed from their saved transcripts (they may spawn sub-agents).
   The detection audit has been folded in as TF-23..TF-34. Still waiting on: tests (run.sh, smoke, e2e, baseline),
@@ -60,7 +61,6 @@ A new session resumes from this file: read it top to bottom, then continue the l
 | TF-16 | Study/Analysis presets: console ~2.2–2.6:1 with large side bars. | `?layout=study`. | Pre-existing layout choice. |
 | TF-17 | Narrow screens: panels grow to content (up to 80% height). | Width < 900 px. | Layout fallback design. |
 | TF-20 | Drone flies through pillars and gates. | Fly into a gate post. | No obstacle collision (`OBSTACLES` exported by view3d.js). |
-| TF-21 | Frame rate unmeasured on real hardware; user reports lag. | Fly in a browser. | To profile (step 2). |
 | TF-23 | **High.** Respawn teleport is fed to the detectors as one track: D1–D5/D7 alarm 40/40; D5/D7 stay latched 352 s (76 m) to over 1 h (300 m); any spoof in that window counts as "caught" at 0 s. | dev/audit-respawn.mjs, dev/audit-latch.mjs | main.js:211-215 `respawn()` doesn't call `resetTrack`. |
 | TF-24 | **High.** CUSUM never resets and has no cap; fast acro (mean NIS 4.6 > 2+k) leaves D5/D7 alarmed 99% of the time; takes ~60 s to clear. | dev/audit-fa-quad.mjs (acro 35) | detectors.js:48 (D5), :67 (D6). |
 | TF-25 | **High.** Thresholds don't transfer to 3-D flight: beginner keyboard D3/D4/D5/D7 give 4–7 FA/10 min, acro 25 m/s gives 24–46 (target 1). This is TF-13, now measured. | audit table in docs/loop-status/audit-detection.md | calibrate.js runs only on the gentle 2-D autopilot (main.js:49-50); config.js:22 sigA 4. |
@@ -80,6 +80,7 @@ A new session resumes from this file: read it top to bottom, then continue the l
 ## Fixed
 | ID | What fixed it | Test that proves it |
 |---|---|---|
+| TF-21 | Perf (shipped in v10): js/perf.js overlay (F); view3d quality Low/Med/High (default Med: DPR cap plus pixel budget; Low has no AA, 12× faster in software rendering); ResizeObserver sizing (no forced layout); console redraws only on a packet; DOM writes only on change; grid cached. Before/after table: docs/loop-status/perf.md. Open: real-GPU numbers, batching static meshes, 'Standar' gamepad label clipped at 1440. | dev/perf/run.sh (manual); tests/smoke.html |
 | TF-35 | js/traj.js Recorder stores segments: cut() plus an automatic cut on a >5 m jump; traj() = longest segment, trajs(minSec) = all segments. Real-quad repro: D3/D5 14.6/13.8 with a respawn (was 818/1103). TODO WP-F: rec.cut() in respawn, pool collectHonest over rec.trajs(30), gate the bench on rec.longestSeconds, record whenever airborne. | tests/unit-frames.mjs S1–S6 |
 | WP-A | js/broadcast.js frames are 3-D (z noise drawn after the bearings; 2-D truth → identical RNG sequence). TODO WP-C: add gps.sigPz to config.js. | tests/unit-frames.mjs F1–F5 |
 | WP-D | js/autopilot3d.js: genQuadTraj(seed,min,mode), genHonestSet, sampleTraj3, trajStats. TODO: add it to TRUTH_SIDE in tests/firewall.mjs and to tests/run.sh. | tests/unit-autopilot3d.mjs (38) |
